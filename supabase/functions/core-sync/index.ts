@@ -1,8 +1,87 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
-import { coreCommissionStatus, coreSaleBuyer } from '../../../utils/coreSaleMapping.ts'
+
 import { createClient } from 'npm:@supabase/supabase-js@2.110.7'
+
+// Funções de coreSaleMapping.ts incorporadas aqui (o editor do dashboard não resolve imports fora da pasta da função)
+function coreCommissionStatus(status: string): string {
+  if (status === 'pago')
+    return 'received'
+  if (status === 'cancelado' || status === 'cancelada')
+    return 'cancelled'
+
+  return 'pending'
+}
+
+function coreSaleBuyer(lead: { nome?: string | null; telefone?: string | null; email?: string | null } | undefined) {
+  return { buyer_name: lead?.nome || null, buyer_contact: lead?.telefone || lead?.email || null }
+}
+
+// ---------------------------------------------------------------------------
+// Torre e Unidade da venda
+// Fonte principal: campos vendas.torre e vendas.unidade do Core.
+// Vendas antigas sem esses campos: lê das observações (ex.: "Torre 2 - Apto 1707").
+// Campo "Unidade" exibido no financeiro: construtora + torre + apto. Ex.: "Tenda · Torre 2 · Apto 1410".
+// ---------------------------------------------------------------------------
+const BLOCK_RE = /\b(torre|bloco|quadra)\s*(?:n[º°o]\.?\s*)?([a-z]|\d{1,4}[a-z]?)\b/i
+const APT_RE = /\b(apartamento|apto|ap|casa|lote|sala)\.?\s*(?:n[º°o]\.?\s*)?([a-z]?\d[a-z0-9-]{0,7})\b/i
+const BUILDER_RE = /construtora[:\s]+([a-zà-ÿ0-9&. -]{2,40}?)\s*(?=[|.,;)]|$)/i
+const BLOCK_LABEL: Record<string, string> = { torre: 'Torre', bloco: 'Bloco', quadra: 'Quadra' }
+const APT_LABEL: Record<string, string> = { apartamento: 'Apto', apto: 'Apto', ap: 'Apto', casa: 'Casa', lote: 'Lote', sala: 'Sala' }
+const BLOCK_PREFIX_RE = /^(torre|bloco|quadra)\b\.?\s*/i
+const APT_PREFIX_RE = /^(apartamento|apto|ap|casa|lote|sala)\b\.?\s*/i
+
+function titleCase(value: string) {
+  return value.toLowerCase().replace(/(^|\s)\S/g, char => char.toUpperCase())
+}
+
+// "2" → "Torre 2"; "bloco b" → "Bloco B"; "Torre 02" → "Torre 02"
+function formatTower(value: string | null | undefined): string | null {
+  const text = value?.trim()
+  if (!text) return null
+  const prefix = text.match(BLOCK_PREFIX_RE)
+  if (prefix) {
+    const rest = text.slice(prefix[0].length).trim()
+    return [BLOCK_LABEL[prefix[1].toLowerCase()], rest.toUpperCase()].filter(Boolean).join(' ')
+  }
+  return `Torre ${text.toUpperCase()}`
+}
+
+// "1707" → "Apto 1707"; "casa 12" → "Casa 12"; "ap. 204" → "Apto 204"
+function formatUnit(value: string | null | undefined): string | null {
+  const text = value?.trim()
+  if (!text) return null
+  const prefix = text.match(APT_PREFIX_RE)
+  if (prefix) {
+    const rest = text.slice(prefix[0].length).trim()
+    return [APT_LABEL[prefix[1].toLowerCase()], rest.toUpperCase()].filter(Boolean).join(' ')
+  }
+  return `Apto ${text.toUpperCase()}`
+}
+
+function saleParts(row: { torre?: string | null; unidade?: string | null; observacoes?: string | null }) {
+  const notes = row.observacoes ?? ''
+  const block = notes.match(BLOCK_RE)
+  const apt = notes.match(APT_RE)
+  return {
+    tower: formatTower(row.torre) ?? (block ? `${BLOCK_LABEL[block[1].toLowerCase()]} ${block[2].toUpperCase()}` : null),
+    unit: formatUnit(row.unidade) ?? (apt ? `${APT_LABEL[apt[1].toLowerCase()]} ${apt[2].toUpperCase()}` : null),
+  }
+}
+
+function saleUnit(row: any, developmentBuilder: string | null | undefined, currentUnit: string | null | undefined): string | null {
+  const { tower, unit } = saleParts(row)
+  const builderMatch = (row.observacoes ?? '').match(BUILDER_RE)?.[1]?.trim()
+  let builder = developmentBuilder?.trim() || null
+  if (builderMatch && builderMatch.toLowerCase() !== builder?.toLowerCase())
+    builder = builderMatch === builderMatch.toUpperCase() ? titleCase(builderMatch) : builderMatch
+
+  const unitParts = [tower, unit].filter(Boolean) as string[]
+  if (!unitParts.length && currentUnit?.trim())
+    return currentUnit
+  return [builder, ...unitParts].filter(Boolean).join(' · ') || null
+}
 
 const COMPANY_ID = '5f82f8ea-a7dd-4e8f-b3a4-6b418740d0c6'
 const CORE_API_URL = Deno.env.get('CORE_API_URL') ?? 'https://oxybasvtphosdmlmrfnb.supabase.co/functions/v1/finance-export'
@@ -58,11 +137,12 @@ async function referenceRows(client: ReturnType<typeof createClient>, table: str
 // ---------------------------------------------------------------------------
 // Financeiro automático das vendas do Core
 // Para vendas novas (e vendas com data a partir de AUTO_FINANCE_FROM) cria:
-//  - parcela da comissão (valor bruto + data prevista de pagamento)
-//  - título em Contas a Receber ligado à venda
+//  - parcela da comissão (valor LÍQUIDO + data prevista de pagamento)
+//  - título em Contas a Receber ligado à venda, pelo valor LÍQUIDO (é o que entra no caixa)
 //  - divisão corretor / MeMude (% sobre a comissão líquida)
 //  - conta a pagar da comissão do corretor
-// Em execuções seguintes, só atualiza valores e datas enquanto os títulos estiverem em aberto.
+// Em execuções seguintes, só atualiza valores e datas enquanto os títulos estiverem em aberto
+// (Contas a Receber: em aberto, vencido ou recebido parcialmente, desde que o recebido seja menor que o novo valor).
 // ---------------------------------------------------------------------------
 const AUTO_FINANCE_FROM = '2026-10-31'
 const FINANCE_ACCOUNT = 'Conta MeMude'
@@ -72,6 +152,14 @@ const round2 = (value: number) => Math.round(value * 100) / 100
 const brl = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const pct = (value: unknown) => `${num(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 const fmtDate = (value: string | null | undefined) => value ? value.slice(0, 10).split('-').reverse().join('/') : '—'
+
+// Comissão bruta, imposto e líquida de uma venda do Core (2 casas).
+function commissionValues(row: any) {
+  const gross = round2(num(row.valor_comissao_bruta) || num(row.valor_imovel) * num(row.comissao_percentual) / 100)
+  const tax = round2(num(row.valor_imposto) || gross * num(row.imposto_percentual) / 100)
+  const net = round2(num(row.valor_comissao_liquida) || gross - tax)
+  return { gross, tax, net }
+}
 
 async function lookupId(client: any, table: string, name: string): Promise<string | null> {
   const { data } = await client.from(table).select('id').eq('company_id', COMPANY_ID).eq('name', name).limit(1).maybeSingle()
@@ -84,9 +172,18 @@ async function must<T>(label: string, promise: PromiseLike<{ data: T; error: any
   return data
 }
 
-async function updateIfOpen(client: any, table: 'receivables' | 'payables', id: string | null, values: Record<string, unknown>) {
+async function updatePayableIfOpen(client: any, id: string | null, values: Record<string, unknown>) {
   if (!id) return
-  await must(`${table} update`, client.from(table).update({ ...values, updated_at: new Date().toISOString() }).eq('id', id).eq('status', 'open'))
+  await must('payables update', client.from('payables').update({ ...values, updated_at: new Date().toISOString() }).eq('id', id).eq('status', 'open'))
+}
+
+async function updateReceivableIfOpen(client: any, id: string | null, values: Record<string, unknown>, cancelled: boolean) {
+  if (!id) return
+  const query = client.from('receivables').update({ ...values, updated_at: new Date().toISOString() }).eq('id', id)
+  if (cancelled)
+    await must('receivables cancel', query.in('status', ['open', 'overdue']))
+  else
+    await must('receivables update', query.in('status', ['open', 'overdue', 'partial']).lt('received_amount', num(values.amount)))
 }
 
 async function syncSaleFinance(client: any, vendas: any[], ctx: {
@@ -115,39 +212,39 @@ async function syncSaleFinance(client: any, vendas: any[], ctx: {
 
     const cancelled = ['cancelada', 'cancelado', 'canceled', 'cancelled'].includes(String(row.status).toLowerCase())
     const saleValue = num(row.valor_imovel)
-    const gross = round2(num(row.valor_comissao_bruta) || saleValue * num(row.comissao_percentual) / 100)
-    const tax = round2(num(row.valor_imposto))
-    const net = round2(num(row.valor_comissao_liquida) || gross - tax)
+    const { gross, tax, net } = commissionValues(row)
     const brokerValue = round2(num(row.valor_corretor))
     const memudeValue = round2(num(row.valor_memude))
     const dueDate = row.data_pagamento || row.data_venda
-    if (!dueDate || gross <= 0) continue
+    if (!dueDate || net <= 0) continue
 
     const saleId = ctx.saleIds.get(row.id) ?? null
     const brokerId = row.corretor_id ? ctx.employeeIds.get(row.corretor_id) ?? null : null
     const brokerName = row.corretor_id ? ctx.brokerNames.get(row.corretor_id) ?? 'corretor' : 'corretor'
     const development = ctx.developmentNames.get(row.empreendimento_id) ?? 'Empreendimento'
     const buyer = ctx.buyers.get(row.lead_id)?.nome ?? 'não informado'
+    const { tower, unit } = saleParts(row)
     const summary = [
       `VGV ${brl(saleValue)}`,
-      `Comissão ${pct(row.comissao_percentual)} = ${brl(gross)}`,
+      [tower, unit].filter(Boolean).join(' · ') || null,
+      `Comissão bruta ${pct(row.comissao_percentual)} = ${brl(gross)}`,
       `Imposto ${pct(row.imposto_percentual)} = ${brl(tax)}`,
       `Comissão líquida ${brl(net)}`,
       `Corretor (${brokerName}) ${brl(brokerValue)}`,
       `MeMude ${brl(memudeValue)}`,
       `Data da venda ${fmtDate(row.data_venda)}`,
       `Previsão de pagamento ${fmtDate(dueDate)}`,
-    ].join(' · ')
+    ].filter(Boolean).join(' · ')
 
     await must('commissions notes', client.from('commissions').update({ notes: summary }).eq('id', commission.id))
 
-    // Parcela + Contas a Receber
+    // Parcela + Contas a Receber (valor líquido = o que entra no caixa)
     let installment = (commission.commission_installments ?? [])[0]
     if (!installment && !cancelled) {
       installment = await must<any>('commission_installments', client.from('commission_installments').insert({
         commission_id: commission.id,
         installment_number: 1,
-        amount: gross,
+        amount: net,
         expected_date: dueDate,
         status: 'pending',
       }).select('id, status, receivable_id').single())
@@ -155,8 +252,8 @@ async function syncSaleFinance(client: any, vendas: any[], ctx: {
         company_id: COMPANY_ID,
         sale_id: saleId,
         commission_installment_id: installment.id,
-        description: `Comissão ${development} - Cliente ${buyer}`,
-        amount: gross,
+        description: `Comissão líquida ${development} - Cliente ${buyer}`,
+        amount: net,
         due_date: dueDate,
         competence_date: row.data_venda,
         category_id: receivableCategory,
@@ -172,9 +269,12 @@ async function syncSaleFinance(client: any, vendas: any[], ctx: {
     else if (installment) {
       if (installment.status === 'pending')
         await must('commission_installments update', client.from('commission_installments')
-          .update(cancelled ? { status: 'cancelled' } : { amount: gross, expected_date: dueDate }).eq('id', installment.id))
-      await updateIfOpen(client, 'receivables', installment.receivable_id,
-        cancelled ? { status: 'cancelled' } : { amount: gross, due_date: dueDate, competence_date: row.data_venda, notes: summary })
+          .update(cancelled ? { status: 'cancelled' } : { amount: net, expected_date: dueDate }).eq('id', installment.id))
+      await updateReceivableIfOpen(client, installment.receivable_id,
+        cancelled
+          ? { status: 'cancelled' }
+          : { amount: net, due_date: dueDate, competence_date: row.data_venda, description: `Comissão líquida ${development} - Cliente ${buyer}`, notes: summary },
+        cancelled)
     }
 
     // Divisão corretor / MeMude + Contas a Pagar do corretor
@@ -210,7 +310,7 @@ async function syncSaleFinance(client: any, vendas: any[], ctx: {
       else if (brokerSplit) {
         await must('commission_splits broker update', client.from('commission_splits')
           .update({ beneficiary_id: brokerId, percentage: share(brokerValue), amount: brokerValue }).eq('id', brokerSplit.id).eq('status', 'pending'))
-        await updateIfOpen(client, 'payables', brokerSplit.payable_id,
+        await updatePayableIfOpen(client, brokerSplit.payable_id,
           cancelled ? { status: 'cancelled' } : { amount: brokerValue, due_date: dueDate, competence_date: row.data_venda, employee_id: brokerId, notes: summary })
       }
     }
@@ -305,6 +405,7 @@ async function handleRequest(request: Request): Promise<Response> {
       company_id: COMPANY_ID,
       core_empreendimento_id: row.id,
       name: row.nome,
+      developer: row.construtoras?.nome ?? '',
       address: row.endereco,
       type: 'launch',
       is_active: row.ativo !== false,
@@ -334,39 +435,57 @@ async function handleRequest(request: Request): Promise<Response> {
     const employeeIds = new Map((localEmployees ?? []).map(row => [row.core_corretor_id, row.id]))
 
     // Vendas que já existiam no financeiro antes desta execução (para identificar vendas novas)
-    const knownVendaIds = new Set((await referenceRows(finance, 'sales', 'core_venda_id')).map(row => row.core_venda_id))
-    const vendas = await coreRows<any>('vendas', config.secret)
+    const knownSales = await referenceRows(finance, 'sales', 'core_venda_id,unit')
+    const knownVendaIds = new Set(knownSales.map(row => row.core_venda_id))
+    const currentUnits = new Map(knownSales.map(row => [row.core_venda_id, row.unit]))
+    const builders = new Map(empreendimentos.map((row: any) => [row.id, row.construtoras?.nome ?? null]))
+    // Vendas excluídas só no financeiro (tabela integration_ignored_records) não são recriadas.
+    const ignored = await must<any[]>('integration_ignored_records', finance.from('integration_ignored_records')
+      .select('core_id').eq('company_id', COMPANY_ID).eq('source', 'memude_core').eq('resource', 'vendas'))
+    const ignoredVendaIds = new Set((ignored ?? []).map(row => row.core_id))
+    const vendas = (await coreRows<any>('vendas', config.secret)).filter(row => !ignoredVendaIds.has(row.id))
     const buyers = new Map(leads.map(row => [row.id, row]))
-    await upsert(finance, 'sales', vendas.map(row => ({
-      company_id: COMPANY_ID,
-      core_venda_id: row.id,
-      core_lead_id: row.lead_id,
-      ...coreSaleBuyer(buyers.get(row.lead_id)),
-      core_payload: row,
-      development_id: developmentIds.get(row.empreendimento_id) ?? null,
-      broker_id: row.corretor_id ? employeeIds.get(row.corretor_id) ?? null : null,
-      sale_value: row.valor_imovel,
-      sale_date: row.data_venda,
-      status: ['cancelada', 'cancelado', 'canceled', 'cancelled'].includes(String(row.status).toLowerCase()) ? 'cancelled' : 'completed',
-      notes: row.observacoes,
-      source: 'memude_core',
-      source_updated_at: row.updated_at,
-      sync_hash: createHash('sha256').update(JSON.stringify(row)).digest('hex'),
-    })), 'company_id,core_venda_id')
+    await upsert(finance, 'sales', vendas.map(row => {
+      const { tower, unit } = saleParts(row)
+      return {
+        company_id: COMPANY_ID,
+        core_venda_id: row.id,
+        core_lead_id: row.lead_id,
+        ...coreSaleBuyer(buyers.get(row.lead_id)),
+        core_payload: row,
+        development_id: developmentIds.get(row.empreendimento_id) ?? null,
+        unit: saleUnit(row, builders.get(row.empreendimento_id), currentUnits.get(row.id)),
+        tower,
+        unit_number: unit,
+        broker_id: row.corretor_id ? employeeIds.get(row.corretor_id) ?? null : null,
+        sale_value: row.valor_imovel,
+        sale_date: row.data_venda,
+        status: ['cancelada', 'cancelado', 'canceled', 'cancelled'].includes(String(row.status).toLowerCase()) ? 'cancelled' : 'completed',
+        notes: row.observacoes,
+        source: 'memude_core',
+        source_updated_at: row.updated_at,
+        sync_hash: createHash('sha256').update(JSON.stringify(row)).digest('hex'),
+      }
+    }), 'company_id,core_venda_id')
 
     const localSales = await referenceRows(finance, 'sales', 'core_venda_id')
     const saleIds = new Map((localSales ?? []).map(row => [row.core_venda_id, row.id]))
-    await upsert(finance, 'commissions', vendas.map(row => ({
-      company_id: COMPANY_ID,
-      core_venda_id: row.id,
-      sale_id: saleIds.get(row.id) ?? null,
-      total_amount: row.valor_comissao_bruta ?? Number(row.valor_imovel) * Number(row.comissao_percentual) / 100,
-      receipt_type: 'launch_passthrough',
-      status: coreCommissionStatus(row.status),
-      notes: 'Comissão sincronizada automaticamente do MeMude Core.',
-      source: 'memude_core',
-      source_updated_at: row.updated_at,
-    })), 'company_id,core_venda_id')
+    await upsert(finance, 'commissions', vendas.map(row => {
+      const { gross, tax, net } = commissionValues(row)
+      return {
+        company_id: COMPANY_ID,
+        core_venda_id: row.id,
+        sale_id: saleIds.get(row.id) ?? null,
+        total_amount: gross,
+        tax_amount: tax,
+        net_amount: net,
+        receipt_type: 'launch_passthrough',
+        status: coreCommissionStatus(row.status),
+        notes: 'Comissão sincronizada automaticamente do MeMude Core.',
+        source: 'memude_core',
+        source_updated_at: row.updated_at,
+      }
+    }), 'company_id,core_venda_id')
 
     const developmentNames = new Map(empreendimentos.map((row: any) => [row.id, row.nome]))
     const brokerNames = new Map(corretores.map((row: any) => [row.id, `${row.profiles?.first_name ?? ''} ${row.profiles?.last_name ?? ''}`.trim() || `Corretor ${row.creci}`]))

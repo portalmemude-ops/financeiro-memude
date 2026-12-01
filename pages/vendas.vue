@@ -39,6 +39,10 @@ const totalCommission = computed(() =>
   }, 0),
 )
 
+const totalNetCommission = computed(() =>
+  filteredSales.value.reduce((acc, s) => acc + (finance.commissionOfSale(s.id)?.netAmount ?? 0), 0),
+)
+
 const headers = [
   { title: 'Empreendimento', key: 'developmentId' },
   { title: 'Comprador', key: 'buyerName' },
@@ -47,7 +51,8 @@ const headers = [
   { title: 'Forma pgto', key: 'paymentMethod' },
   { title: 'Data', key: 'saleDate' },
   { title: 'Status', key: 'status' },
-  { title: 'Comissão', key: 'commission', sortable: false, align: 'end' as const },
+  { title: 'Comissão bruta', key: 'commission', sortable: false, align: 'end' as const },
+  { title: 'Comissão líquida', key: 'netCommission', sortable: false, align: 'end' as const },
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
 ]
 
@@ -145,7 +150,8 @@ function openDetails(s: Sale) {
       <VRow class="mb-2">
         <VCol
           cols="12"
-          sm="4"
+          sm="6"
+          md="3"
         >
           <KpiCard
             title="Vendas"
@@ -155,7 +161,8 @@ function openDetails(s: Sale) {
         </VCol>
         <VCol
           cols="12"
-          sm="4"
+          sm="6"
+          md="3"
         >
           <KpiCard
             title="VGV total"
@@ -165,12 +172,24 @@ function openDetails(s: Sale) {
         </VCol>
         <VCol
           cols="12"
-          sm="4"
+          sm="6"
+          md="3"
         >
           <KpiCard
-            title="Comissão gerada"
+            title="Comissão bruta"
             :value="formatBRL(totalCommission)"
             icon="ri-coins-line"
+          />
+        </VCol>
+        <VCol
+          cols="12"
+          sm="6"
+          md="3"
+        >
+          <KpiCard
+            title="Comissão líquida"
+            :value="formatBRL(totalNetCommission)"
+            icon="ri-wallet-3-line"
           />
         </VCol>
       </VRow>
@@ -244,6 +263,19 @@ function openDetails(s: Sale) {
               v-else
               class="text-disabled"
             >Não gerada</span>
+          </template>
+
+          <template #item.netCommission="{ item }">
+            <span
+              v-if="finance.commissionOfSale(item.id)?.netAmount != null"
+              class="font-weight-medium"
+            >
+              {{ formatBRL(finance.commissionOfSale(item.id)?.netAmount) }}
+            </span>
+            <span
+              v-else
+              class="text-disabled"
+            >—</span>
           </template>
 
           <template #item.actions="{ item }">
@@ -517,6 +549,26 @@ function openDetails(s: Sale) {
               </div>
               <div>{{ formatDate(selected.saleDate) }}</div>
             </VCol>
+            <VCol
+              v-if="selected.tower || selected.unitNumber"
+              cols="12"
+              md="4"
+            >
+              <div class="text-caption text-disabled">
+                Torre
+              </div>
+              <div>{{ selected.tower || '—' }}</div>
+            </VCol>
+            <VCol
+              v-if="selected.tower || selected.unitNumber"
+              cols="12"
+              md="4"
+            >
+              <div class="text-caption text-disabled">
+                Unidade
+              </div>
+              <div>{{ selected.unitNumber || '—' }}</div>
+            </VCol>
             <VCol cols="12">
               <div class="text-caption text-disabled">
                 Status
@@ -544,10 +596,28 @@ function openDetails(s: Sale) {
                 md="6"
               >
                 <div class="text-caption text-disabled">
-                  Total da comissão
+                  Comissão bruta
                 </div>
                 <div class="font-weight-medium">
                   {{ formatBRL(selectedCommission.totalAmount) }}
+                </div>
+              </VCol>
+              <VCol
+                v-if="selectedCommission.netAmount != null"
+                cols="12"
+                md="6"
+              >
+                <div class="text-caption text-disabled">
+                  Comissão líquida (entra no caixa)
+                </div>
+                <div class="font-weight-medium text-success">
+                  {{ formatBRL(selectedCommission.netAmount) }}
+                </div>
+                <div
+                  v-if="selectedCommission.taxAmount != null"
+                  class="text-caption text-disabled"
+                >
+                  Imposto NF: {{ formatBRL(selectedCommission.taxAmount) }}
                 </div>
               </VCol>
               <VCol

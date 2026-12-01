@@ -325,6 +325,8 @@ export interface Sale {
   companyId: string
   developmentId: string
   unit?: string
+  tower?: string | null
+  unitNumber?: string | null
   saleValue: number
   buyerName: string
   buyerDocument?: string
@@ -379,7 +381,15 @@ export interface Commission {
   id: string
   companyId: string
   saleId: string
+
+  /** Comissão bruta */
   totalAmount: number
+
+  /** Imposto da NF sobre a comissão */
+  taxAmount?: number | null
+
+  /** Comissão líquida (bruta - imposto) — valor que entra no caixa */
+  netAmount?: number | null
   receiptType: CommissionReceiptType
   status: CommissionStatus
   notes?: string

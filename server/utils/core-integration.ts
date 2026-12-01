@@ -61,6 +61,8 @@ interface CoreSale {
   valor_imovel: number
   comissao_percentual: number
   valor_comissao_bruta: number | null
+  valor_imposto: number | null
+  valor_comissao_liquida: number | null
   valor_corretor: number | null
   valor_memude: number | null
   status: string
@@ -252,6 +254,17 @@ async function idMap(finance: SupabaseClient, table: 'employees' | 'developments
   }
 }
 
+// Comissão líquida (bruta - imposto da NF): é o valor que entra no caixa.
+function netCommissionFields(row: CoreSale) {
+  if (row.valor_comissao_liquida == null)
+    return {}
+
+  return {
+    tax_amount: Math.round(Number(row.valor_imposto ?? 0) * 100) / 100,
+    net_amount: Math.round(Number(row.valor_comissao_liquida) * 100) / 100,
+  }
+}
+
 async function syncSales(core: CoreSource, finance: SupabaseClient) {
   const rows = await fetchAll<CoreSale>(
     core,
@@ -294,6 +307,8 @@ async function syncSales(core: CoreSource, finance: SupabaseClient) {
     core_venda_id: row.id,
     sale_id: sales.get(row.id) ?? null,
     total_amount: row.valor_comissao_bruta ?? (Number(row.valor_imovel) * Number(row.comissao_percentual) / 100),
+
+    ...netCommissionFields(row),
     receipt_type: 'launch_passthrough',
     status: coreCommissionStatus(row.status),
     notes: 'Comissão sincronizada automaticamente do MeMude Core.',
