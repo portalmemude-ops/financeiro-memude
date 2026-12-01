@@ -110,7 +110,8 @@
       "@simple-git/argv-parser": "^2.0.1",
       "simple-git": "^4.0.1",
       "seroval": "^1.6.2",
-      "shell-quote": "^1.11.0"
+      "shell-quote": "^1.11.0",
+      "cross-spawn@7": "^7.1.0"
     },
     "auditConfig": {
       "ignoreCves": [
