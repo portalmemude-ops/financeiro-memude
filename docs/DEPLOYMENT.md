@@ -47,3 +47,29 @@ Alterações em `corretores`, `empreendimentos`, `leads` e `vendas` no Core
 disparam `pg_net` de forma assíncrona. A função `core-sync` reconcilia os dados
 pela chave externa, portanto pode ser repetida sem duplicação. Cadastros de
 origem `manual` não são sobrescritos.
+
+### Avisos do Core juntados (desde 02/12/2026)
+
+O aviso (webhook) do Core em `/api/integrations/core/webhook` **não baixa mais
+nada na hora**: ele só grava o evento em `integration_events` com status
+`pending`. A cada minuto o servidor (`server/plugins/core-sync-worker.ts`)
+verifica se é hora de uma cópia:
+
+- espera `CORE_SYNC_DELAY_MINUTES` (padrão 5) depois do primeiro aviso
+  pendente, para o lote terminar de chegar;
+- roda no máximo uma cópia a cada `CORE_SYNC_MIN_INTERVAL_MINUTES` (padrão 15);
+- nunca roda duas cópias ao mesmo tempo (trava na linha `corretores` de
+  `integration_sync_state`, que também vale para mais de um container);
+- ao terminar, marca como `processed` os avisos que a cópia cobriu.
+
+Exceções: o pedido de exclusão de venda (`vendas.delete.requested.v1`) continua
+sendo atendido na hora; o botão **Sincronizar agora** continua chamando a
+função `core-sync` direto. `POST /api/integrations/core/sync` faz uma cópia
+completa na hora, mas responde 409 se já houver uma em andamento.
+
+Empreendimentos e leads são pedidos ao Core só pelo que mudou (`since`), com
+uma cópia completa a cada 24 h. Enquanto o `finance-export` do Core não
+suportar `since`, ele ignora o campo e devolve tudo.
+
+Para desligar o processo de cópias: `CORE_SYNC_WORKER=off`. Em `nuxt dev` ele
+fica desligado, a menos que `CORE_SYNC_WORKER=on`.

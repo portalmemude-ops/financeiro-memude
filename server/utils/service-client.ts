@@ -45,12 +45,18 @@ export function hasServiceKey() {
   return Boolean(firstEnv(KEY_VARS))
 }
 
-export function serviceRoleClient(event: H3Event): SupabaseClient {
-  try {
-    return serverSupabaseServiceRole(event) as unknown as SupabaseClient
-  }
-  catch {
-    // O módulo não achou a chave no nome que ele espera. Tentamos os outros.
+/**
+ * Sem `event` (tarefas em segundo plano, como a sincronização agendada com o
+ * Core), usa direto o cliente montado a partir das variáveis de ambiente.
+ */
+export function serviceRoleClient(event?: H3Event): SupabaseClient {
+  if (event) {
+    try {
+      return serverSupabaseServiceRole(event) as unknown as SupabaseClient
+    }
+    catch {
+      // O módulo não achou a chave no nome que ele espera. Tentamos os outros.
+    }
   }
 
   if (fallbackClient)
@@ -58,7 +64,8 @@ export function serviceRoleClient(event: H3Event): SupabaseClient {
 
   const config = useRuntimeConfig()
   const url = firstEnv(URL_VARS) || (config.public as { supabase?: { url?: string } }).supabase?.url
-  const key = firstEnv(KEY_VARS)
+  const moduleConfig = (config as { supabase?: { secretKey?: string; serviceKey?: string } }).supabase
+  const key = firstEnv(KEY_VARS) || moduleConfig?.secretKey || moduleConfig?.serviceKey
 
   if (!url || !key) {
     throw createError({

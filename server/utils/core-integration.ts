@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer'
 import type { H3Event } from 'h3'
 import { type SupabaseClient, createClient } from '@supabase/supabase-js'
 import { coreCommissionStatus, coreSaleBuyer } from '../../utils/coreSaleMapping'
+import { type IncrementalCursor, incrementalSince, nextIncrementalCursor } from '../../utils/coreSyncSchedule'
 import { requireCompanyRole } from './security'
 import { serviceRoleClient } from './service-client'
 
@@ -12,6 +13,19 @@ const WEBHOOK_TOLERANCE_SECONDS = 300
 
 type Resource = 'corretores' | 'empreendimentos' | 'leads' | 'vendas'
 type SyncCounts = Record<Resource, number>
+
+/** Recursos baixados só pelo que mudou (com cópia completa uma vez por dia). */
+type IncrementalResource = 'empreendimentos' | 'leads'
+const INCREMENTAL_RESOURCES: IncrementalResource[] = ['empreendimentos', 'leads']
+
+export interface SyncCoreOptions {
+
+  /** Início já registrado pela trava (server/utils/core-sync-scheduler.ts). */
+  startedAt?: string
+
+  /** Pedido manual: baixa tudo, sem usar o "desde". */
+  full?: boolean
+}
 type CoreSource = SupabaseClient | { apiUrl: string; apiSecret: string }
 
 interface CoreCorretor {
@@ -72,7 +86,7 @@ interface CoreSale {
   updated_at: string | null
 }
 
-async function coreClient(event: H3Event) {
+async function coreClient(event: H3Event | undefined) {
   const { data, error } = await serviceRoleClient(event).rpc('get_core_sync_config')
   if (!error && data?.secret)
     return { apiUrl: data.url, apiSecret: data.secret }
@@ -92,12 +106,13 @@ function isApiSource(source: CoreSource): source is { apiUrl: string; apiSecret:
   return 'apiUrl' in source
 }
 
-async function fetchAll<T>(source: CoreSource, table: Resource, select: string): Promise<T[]> {
+async function fetchAll<T>(source: CoreSource, table: Resource, select: string, since: string | null = null): Promise<T[]> {
   const rows: T[] = []
   for (let from = 0; ; from += PAGE_SIZE) {
     let page: T[]
     if (isApiSource(source)) {
-      const body = JSON.stringify({ resource: table, offset: from })
+      // `since` só vai quando existe. Enquanto o Core não o suportar, ele é ignorado e vem tudo.
+      const body = JSON.stringify(since ? { resource: table, offset: from, since } : { resource: table, offset: from })
       const timestamp = Math.floor(Date.now() / 1000).toString()
 
       const response = await fetch(source.apiUrl, {
@@ -117,7 +132,10 @@ async function fetchAll<T>(source: CoreSource, table: Resource, select: string):
       page = payload.data ?? []
     }
     else {
-      const { data, error } = await source.from(table).select(select).order('id').range(from, from + PAGE_SIZE - 1)
+      let query = source.from(table).select(select)
+      if (since)
+        query = query.gte('updated_at', since)
+      const { data, error } = await query.order('id').range(from, from + PAGE_SIZE - 1)
       if (error)
         throw new Error(`Falha ao consultar ${table} no Core: ${error.message}`)
       page = (data ?? []) as T[]
@@ -182,11 +200,12 @@ async function syncEmployees(core: CoreSource, finance: SupabaseClient) {
   return rows.length
 }
 
-async function syncDevelopments(core: CoreSource, finance: SupabaseClient) {
+async function syncDevelopments(core: CoreSource, finance: SupabaseClient, since: string | null) {
   const rows = await fetchAll<CoreDevelopment>(
     core,
     'empreendimentos',
     'id,nome,endereco,descricao,ativo,tipo_imovel,updated_at',
+    since,
   )
 
   const payload = rows.map(row => ({
@@ -210,11 +229,12 @@ async function syncDevelopments(core: CoreSource, finance: SupabaseClient) {
   return rows.length
 }
 
-async function syncClients(core: CoreSource, finance: SupabaseClient) {
+async function syncClients(core: CoreSource, finance: SupabaseClient, since: string | null) {
   const rows = await fetchAll<CoreLead>(
     core,
     'leads',
     'id,nome,telefone,email,empreendimento_id,corretor_designado_id,observacoes,origem,status,deleted_at,updated_at',
+    since,
   )
 
   const payload = rows.map(row => ({
@@ -254,6 +274,37 @@ async function idMap(finance: SupabaseClient, table: 'employees' | 'developments
   }
 }
 
+// Comprador de cada venda: lido dos clientes já espelhados aqui no Financeiro
+// (a etapa de leads roda antes). Antes, a lista inteira de leads era baixada
+// do Core uma segunda vez só para isso.
+async function saleBuyers(finance: SupabaseClient, leadIds: string[]) {
+  const result = new Map<string, { nome: string | null; telefone: string | null; email: string | null }>()
+  const unique = [...new Set(leadIds.filter(Boolean))]
+  for (let offset = 0; offset < unique.length; offset += 100) {
+    const { data, error } = await finance.from('clients').select('core_lead_id,name,phone,email')
+      .eq('company_id', PORTAL_MEMUDE_COMPANY_ID).in('core_lead_id', unique.slice(offset, offset + 100))
+
+    if (error)
+      throw new Error(`Falha ao consultar compradores das vendas: ${error.message}`)
+    for (const row of (data ?? []) as Array<Record<string, string | null>>)
+      result.set(String(row.core_lead_id), { nome: row.name, telefone: row.phone, email: row.email })
+  }
+
+  return result
+}
+
+// Vendas excluídas só no Financeiro (integration_ignored_records) não são recriadas,
+// igual ao que a função core-sync já faz.
+async function ignoredSaleIds(finance: SupabaseClient) {
+  const { data, error } = await finance.from('integration_ignored_records').select('core_id')
+    .eq('company_id', PORTAL_MEMUDE_COMPANY_ID).eq('source', 'memude_core').eq('resource', 'vendas')
+
+  if (error)
+    throw new Error(`Falha ao consultar vendas ignoradas: ${error.message}`)
+
+  return new Set(((data ?? []) as Array<{ core_id: string }>).map(row => String(row.core_id)))
+}
+
 // Comissão líquida (bruta - imposto da NF): é o valor que entra no caixa.
 function netCommissionFields(row: CoreSale) {
   if (row.valor_comissao_liquida == null)
@@ -266,16 +317,19 @@ function netCommissionFields(row: CoreSale) {
 }
 
 async function syncSales(core: CoreSource, finance: SupabaseClient) {
-  const rows = await fetchAll<CoreSale>(
+  const ignored = await ignoredSaleIds(finance)
+
+  const exported = await fetchAll<CoreSale>(
     core,
     'vendas',
     'id,lead_id,empreendimento_id,corretor_id,valor_imovel,comissao_percentual,imposto_percentual,valor_comissao_bruta,valor_imposto,valor_comissao_liquida,is_venda_direta,comprovantes,valor_corretor,valor_memude,status,data_venda,data_pagamento,observacoes,updated_at',
   )
 
+  const rows = exported.filter(row => !ignored.has(row.id))
+
   const developments = await idMap(finance, 'developments', 'core_empreendimento_id')
   const employees = await idMap(finance, 'employees', 'core_corretor_id')
-  const buyers = await fetchAll<CoreLead>(core, 'leads', 'id,nome,telefone,email')
-  const buyerMap = new Map(buyers.map(row => [row.id, row]))
+  const buyerMap = await saleBuyers(finance, rows.map(row => row.lead_id))
 
   const payload = rows.map(row => ({
     company_id: PORTAL_MEMUDE_COMPANY_ID,
@@ -325,26 +379,59 @@ async function syncSales(core: CoreSource, finance: SupabaseClient) {
   return rows.length
 }
 
-export async function syncCore(event: H3Event) {
+async function incrementalCursors(finance: SupabaseClient) {
+  const { data, error } = await finance
+    .from('integration_sync_state')
+    .select('resource,cursor')
+    .eq('company_id', PORTAL_MEMUDE_COMPANY_ID)
+    .eq('source', 'memude_core')
+    .in('resource', INCREMENTAL_RESOURCES)
+
+  if (error)
+    throw new Error(`Falha ao consultar o ponto de partida da sincronização: ${error.message}`)
+
+  const cursors = {} as Record<IncrementalResource, IncrementalCursor>
+  for (const row of (data ?? []) as Array<{ resource: IncrementalResource; cursor: IncrementalCursor | null }>)
+    cursors[row.resource] = row.cursor ?? {}
+
+  return cursors
+}
+
+/**
+ * Copia corretores, empreendimentos, leads e vendas do Core para o Financeiro.
+ * Não deve ser chamada direto por webhooks: use runCoreSync (core-sync-scheduler),
+ * que junta os avisos e garante uma cópia por vez.
+ */
+export async function syncCore(event?: H3Event, options: SyncCoreOptions = {}) {
   const core = await coreClient(event)
   const finance = serviceRoleClient(event) as unknown as SupabaseClient
-  const started = new Date().toISOString()
+  const started = options.startedAt ?? new Date().toISOString()
   const resources: Resource[] = ['corretores', 'empreendimentos', 'leads', 'vendas']
   for (const resource of resources)
     await markSync(finance, resource, { last_started_at: started, last_error: null })
 
   const counts = {} as SyncCounts
   try {
+    const cursors = await incrementalCursors(finance)
+    const since = {} as Record<IncrementalResource, string | null>
+    for (const resource of INCREMENTAL_RESOURCES)
+      since[resource] = incrementalSince(cursors[resource], Date.parse(started), options.full)
+
     counts.corretores = await syncEmployees(core, finance)
-    counts.empreendimentos = await syncDevelopments(core, finance)
-    counts.leads = await syncClients(core, finance)
+    counts.empreendimentos = await syncDevelopments(core, finance, since.empreendimentos)
+    counts.leads = await syncClients(core, finance, since.leads)
     counts.vendas = await syncSales(core, finance)
 
     const completed = new Date().toISOString()
-    for (const resource of resources)
-      await markSync(finance, resource, { last_completed_at: completed, last_success_at: completed, records_processed: counts[resource], last_error: null })
+    for (const resource of resources) {
+      const cursor = (INCREMENTAL_RESOURCES as Resource[]).includes(resource)
+        ? { cursor: nextIncrementalCursor(cursors[resource as IncrementalResource], started, since[resource as IncrementalResource]) }
+        : {}
 
-    return { startedAt: started, completedAt: completed, counts }
+      await markSync(finance, resource, { last_completed_at: completed, last_success_at: completed, records_processed: counts[resource], last_error: null, ...cursor })
+    }
+
+    return { startedAt: started, completedAt: completed, counts, since }
   }
   catch (error) {
     const message = error instanceof Error ? error.message : 'Falha desconhecida na sincronização.'
