@@ -328,12 +328,12 @@ const comparisonSeries = computed(() => [
 ])
 
 const tabs = computed(() => [
-  { value: 'dre', label: 'DRE', icon: 'ri-pie-chart-2-line' },
-  { value: 'balancete', label: 'Balancete', icon: 'ri-book-2-line' },
-  { value: 'comparativo', label: 'Comparativo', icon: 'ri-bar-chart-grouped-line' },
-  { value: 'comissoes', label: 'Comissões', icon: 'ri-hand-coin-line', realEstate: true },
-  { value: 'aging', label: 'Inadimplência', icon: 'ri-error-warning-line' },
-  { value: 'centros', label: 'Centros de custo', icon: 'ri-price-tag-3-line' },
+  { value: 'dre', label: 'DRE', icon: 'lucide-chart-pie' },
+  { value: 'balancete', label: 'Balancete', icon: 'lucide-book-open' },
+  { value: 'comparativo', label: 'Comparativo', icon: 'lucide-chart-column' },
+  { value: 'comissoes', label: 'Comissões', icon: 'lucide-hand-coins', realEstate: true },
+  { value: 'aging', label: 'Inadimplência', icon: 'lucide-circle-alert' },
+  { value: 'centros', label: 'Centros de custo', icon: 'lucide-tag' },
 ].filter(t => !t.realEstate || app.isRealEstate))
 </script>
 
@@ -342,7 +342,7 @@ const tabs = computed(() => [
     <AppPageHeader
       title="Relatórios"
       subtitle="DRE, comparativos, comissões, inadimplência e centros de custo"
-      icon="ri-bar-chart-box-line"
+      icon="lucide-chart-column"
     />
 
     <VCard class="mb-6">
@@ -363,10 +363,7 @@ const tabs = computed(() => [
           style="max-inline-size: 190px;"
           hide-details
         />
-        <VChip
-          label
-          color="info"
-        >
+        <VChip color="info">
           {{ app.currentCompany.tradeName }}
         </VChip>
       </VCardText>
@@ -399,7 +396,7 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-excel-2-line"
+                prepend-icon="lucide-file-spreadsheet"
                 @click="exportXLS(fileName('dre', 'xls'), 'DRE', ['Conta', 'Valor'], dreRows())"
               >
                 Excel
@@ -407,7 +404,7 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-pdf-2-line"
+                prepend-icon="lucide-file-text"
                 @click="printPDF('DRE', ['Conta', 'Valor'], dreRows())"
               >
                 PDF
@@ -415,7 +412,7 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-download-line"
+                prepend-icon="lucide-download"
                 @click="exportDRE"
               >
                 CSV
@@ -511,7 +508,7 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-excel-2-line"
+                prepend-icon="lucide-file-spreadsheet"
                 @click="exportXLS(fileName('balancete', 'xls'), 'Balancete', ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
               >
                 Excel
@@ -519,7 +516,7 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-pdf-2-line"
+                prepend-icon="lucide-file-text"
                 @click="printPDF('Balancete', ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
               >
                 PDF
@@ -527,7 +524,7 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-download-line"
+                prepend-icon="lucide-download"
                 @click="exportCSV(fileName('balancete', 'csv'), ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
               >
                 CSV
@@ -613,7 +610,7 @@ const tabs = computed(() => [
             <VBtn
               variant="tonal"
               size="small"
-              prepend-icon="ri-download-line"
+              prepend-icon="lucide-download"
               @click="exportCommissions"
             >
               CSV
@@ -658,7 +655,7 @@ const tabs = computed(() => [
             <VBtn
               variant="tonal"
               size="small"
-              prepend-icon="ri-download-line"
+              prepend-icon="lucide-download"
               @click="exportAging"
             >
               CSV
@@ -740,7 +737,7 @@ const tabs = computed(() => [
             <VBtn
               variant="tonal"
               size="small"
-              prepend-icon="ri-download-line"
+              prepend-icon="lucide-download"
               @click="exportCostCenters"
             >
               CSV

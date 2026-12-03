@@ -115,12 +115,12 @@ async function doToggle() {
     <AppPageHeader
       title="Fornecedores"
       subtitle="Cadastro de fornecedores e prestadores"
-      icon="ri-store-2-line"
+      icon="lucide-store"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo fornecedor
@@ -134,7 +134,7 @@ async function doToggle() {
           v-model="search"
           placeholder="Buscar por nome ou documento"
           aria-label="Buscar por nome ou documento"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 320px;"
           clearable
@@ -186,7 +186,6 @@ async function doToggle() {
           <div>
             <VChip
               size="x-small"
-              label
               class="me-1"
             >
               {{ item.documentType.toUpperCase() }}
@@ -203,13 +202,13 @@ async function doToggle() {
           <div class="text-body-2">
             <div v-if="item.email">
               <VIcon
-                icon="ri-mail-line"
+                icon="lucide-mail"
                 size="14"
               /> {{ item.email }}
             </div>
             <div v-if="item.phone">
               <VIcon
-                icon="ri-phone-line"
+                icon="lucide-phone"
                 size="14"
               /> {{ formatPhone(item.phone) }}
             </div>
@@ -224,7 +223,6 @@ async function doToggle() {
           <VChip
             :color="item.isActive ? 'success' : 'secondary'"
             size="small"
-            label
           >
             {{ item.isActive ? 'Ativo' : 'Inativo' }}
           </VChip>
@@ -237,7 +235,7 @@ async function doToggle() {
               aria-label="Editar fornecedor"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar
               </VTooltip>
@@ -247,7 +245,7 @@ async function doToggle() {
               :aria-label="item.isActive ? 'Desativar fornecedor' : 'Ativar fornecedor'"
               @click="askToggle(item)"
             >
-              <VIcon :icon="item.isActive ? 'ri-forbid-line' : 'ri-check-line'" />
+              <VIcon :icon="item.isActive ? 'lucide-ban' : 'lucide-check'" />
               <VTooltip activator="parent">
                 {{ item.isActive ? 'Desativar' : 'Ativar' }}
               </VTooltip>
@@ -370,8 +368,8 @@ async function doToggle() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

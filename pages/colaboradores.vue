@@ -118,12 +118,12 @@ async function save() {
     <AppPageHeader
       title="Colaboradores"
       subtitle="Equipe, corretores e prestadores"
-      icon="ri-team-line"
+      icon="lucide-users"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo colaborador
@@ -139,7 +139,7 @@ async function save() {
         <KpiCard
           title="Colaboradores ativos"
           :value="String(totalActive)"
-          icon="ri-user-follow-line"
+          icon="lucide-user-plus"
           color="success"
         />
       </VCol>
@@ -150,7 +150,7 @@ async function save() {
         <KpiCard
           title="Folha CLT (ativos)"
           :value="formatBRL(payrollClt)"
-          icon="ri-bank-card-line"
+          icon="lucide-credit-card"
           color="info"
         />
       </VCol>
@@ -161,7 +161,7 @@ async function save() {
         <KpiCard
           title="Folha PJ (ativos)"
           :value="formatBRL(payrollPj)"
-          icon="ri-briefcase-line"
+          icon="lucide-briefcase"
           color="warning"
         />
       </VCol>
@@ -173,7 +173,7 @@ async function save() {
           v-model="search"
           placeholder="Buscar por nome ou e-mail"
           aria-label="Buscar por nome ou e-mail"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 320px;"
           clearable
@@ -226,10 +226,7 @@ async function save() {
         </template>
 
         <template #item.employmentType="{ item }">
-          <VChip
-            size="small"
-            label
-          >
+          <VChip size="small">
             {{ employmentTypeLabels[item.employmentType] }}
           </VChip>
         </template>
@@ -252,7 +249,7 @@ async function save() {
               aria-label="Editar colaborador"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar
               </VTooltip>
@@ -400,8 +397,8 @@ async function save() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

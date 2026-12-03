@@ -331,20 +331,20 @@ async function runRecurrences() {
     <AppPageHeader
       title="Contas a Pagar"
       subtitle="Gestão de pagamentos, recorrências e parcelas"
-      icon="ri-arrow-up-circle-line"
+      icon="lucide-circle-arrow-up"
     >
       <template #actions>
         <VBtn
           v-if="app.canManageFinance"
           variant="tonal"
-          prepend-icon="ri-refresh-line"
+          prepend-icon="lucide-refresh-cw"
           @click="runRecurrences"
         >
           Gerar recorrências
         </VBtn>
         <VBtn
           v-if="app.canManageFinance"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Nova conta
@@ -361,7 +361,7 @@ async function runRecurrences() {
         <KpiCard
           title="Em aberto"
           :value="formatBRL(sumOpen(open))"
-          icon="ri-time-line"
+          icon="lucide-clock"
           color="info"
           :subtitle="`${open.length} conta(s)`"
         />
@@ -374,7 +374,7 @@ async function runRecurrences() {
         <KpiCard
           title="Vencidas"
           :value="formatBRL(sumOpen(overdue))"
-          icon="ri-alarm-warning-line"
+          icon="lucide-triangle-alert"
           color="error"
           :subtitle="`${overdue.length} conta(s)`"
         />
@@ -387,7 +387,7 @@ async function runRecurrences() {
         <KpiCard
           title="Pago no mês"
           :value="formatBRL(paidThisMonthTotal)"
-          icon="ri-checkbox-circle-line"
+          icon="lucide-circle-check"
           color="success"
           :subtitle="`${paidThisMonth.length} conta(s) quitada(s)`"
         />
@@ -400,7 +400,7 @@ async function runRecurrences() {
         <KpiCard
           title="Total cadastrado"
           :value="formatBRL(sum(registered))"
-          icon="ri-stack-line"
+          icon="lucide-layers"
           color="primary"
           :subtitle="`${registered.length} lançamento(s)`"
         />
@@ -413,7 +413,7 @@ async function runRecurrences() {
           v-model="search"
           aria-label="Buscar descrição ou fornecedor"
           placeholder="Buscar descrição/fornecedor"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 280px;"
           clearable
@@ -503,7 +503,7 @@ async function runRecurrences() {
               aria-label="Dar baixa"
               @click="openPay(item)"
             >
-              <VIcon icon="ri-check-double-line" />
+              <VIcon icon="lucide-check-check" />
               <VTooltip activator="parent">
                 Dar baixa
               </VTooltip>
@@ -515,7 +515,7 @@ async function runRecurrences() {
               rel="noopener noreferrer"
               aria-label="Ver comprovante"
             >
-              <VIcon icon="ri-attachment-2" />
+              <VIcon icon="lucide-paperclip" />
               <VTooltip activator="parent">
                 Ver comprovante
               </VTooltip>
@@ -526,7 +526,7 @@ async function runRecurrences() {
               aria-label="Editar conta"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar conta
               </VTooltip>
@@ -537,7 +537,7 @@ async function runRecurrences() {
               aria-label="Cancelar conta"
               @click="askCancel(item)"
             >
-              <VIcon icon="ri-close-circle-line" />
+              <VIcon icon="lucide-circle-x" />
               <VTooltip activator="parent">
                 Cancelar conta
               </VTooltip>
@@ -548,7 +548,7 @@ async function runRecurrences() {
               aria-label="Excluir conta permanentemente"
               @click="askDelete(item)"
             >
-              <VIcon icon="ri-delete-bin-line" />
+              <VIcon icon="lucide-trash-2" />
               <VTooltip activator="parent">
                 Excluir permanentemente
               </VTooltip>
@@ -870,8 +870,8 @@ async function runRecurrences() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

@@ -87,7 +87,7 @@ const headers = [
     <AppPageHeader
       title="Auditoria"
       :subtitle="`Trilha de ações — ${app.currentCompany.tradeName}`"
-      icon="ri-history-line"
+      icon="lucide-history"
     />
 
     <VCard>
@@ -103,7 +103,7 @@ const headers = [
           v-model="search"
           placeholder="Buscar por descrição ou usuário"
           aria-label="Buscar por descrição ou usuário"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 320px;"
           clearable
@@ -135,7 +135,6 @@ const headers = [
         <template #item.action="{ item }">
           <VChip
             size="small"
-            label
             :color="actionMeta[item.action]?.color ?? 'secondary'"
           >
             {{ actionMeta[item.action]?.label ?? item.action }}

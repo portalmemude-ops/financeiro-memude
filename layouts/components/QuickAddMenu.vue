@@ -7,11 +7,11 @@ import { useAppStore } from '@/stores/app'
 const app = useAppStore()
 
 const options = [
-  { to: '/contas-a-pagar?novo=1', label: 'Nova conta a pagar', icon: 'ri-arrow-up-circle-line' },
-  { to: '/contas-a-receber?novo=1', label: 'Nova conta a receber', icon: 'ri-arrow-down-circle-line' },
-  { to: '/fornecedores?novo=1', label: 'Novo fornecedor', icon: 'ri-store-2-line' },
-  { to: '/colaboradores?novo=1', label: 'Novo colaborador', icon: 'ri-team-line' },
-  { to: '/clientes?novo=1', label: 'Novo cliente', icon: 'ri-user-3-line' },
+  { to: '/contas-a-pagar?novo=1', label: 'Nova conta a pagar', icon: 'lucide-circle-arrow-up' },
+  { to: '/contas-a-receber?novo=1', label: 'Nova conta a receber', icon: 'lucide-circle-arrow-down' },
+  { to: '/fornecedores?novo=1', label: 'Novo fornecedor', icon: 'lucide-store' },
+  { to: '/colaboradores?novo=1', label: 'Novo colaborador', icon: 'lucide-users' },
+  { to: '/clientes?novo=1', label: 'Novo cliente', icon: 'lucide-user-round' },
 ]
 </script>
 
@@ -24,7 +24,7 @@ const options = [
       size="small"
       aria-label="Adicionar"
     >
-      <VIcon icon="ri-add-line" />
+      <VIcon icon="lucide-plus" />
       <VTooltip
         activator="parent"
         location="bottom"

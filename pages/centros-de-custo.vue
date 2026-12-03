@@ -92,12 +92,12 @@ async function doToggle() {
     <AppPageHeader
       title="Centros de custo"
       subtitle="Resultado por centro de custo"
-      icon="ri-pie-chart-line"
+      icon="lucide-chart-pie"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo centro de custo
@@ -144,7 +144,6 @@ async function doToggle() {
           <VChip
             :color="item.isActive ? 'success' : 'secondary'"
             size="small"
-            label
           >
             {{ item.isActive ? 'Ativo' : 'Inativo' }}
           </VChip>
@@ -157,7 +156,7 @@ async function doToggle() {
               aria-label="Editar centro de custo"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar
               </VTooltip>
@@ -167,7 +166,7 @@ async function doToggle() {
               :aria-label="item.isActive ? 'Desativar centro de custo' : 'Ativar centro de custo'"
               @click="askToggle(item)"
             >
-              <VIcon :icon="item.isActive ? 'ri-forbid-line' : 'ri-check-line'" />
+              <VIcon :icon="item.isActive ? 'lucide-ban' : 'lucide-check'" />
               <VTooltip activator="parent">
                 {{ item.isActive ? 'Desativar' : 'Ativar' }}
               </VTooltip>
@@ -218,8 +217,8 @@ async function doToggle() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

@@ -267,7 +267,7 @@ const canAdvance = computed(() => {
     <AppPageHeader
       title="Importador"
       subtitle="Traga cadastros e contas de outro sistema por planilha CSV"
-      icon="ri-magic-line"
+      icon="lucide-wand-sparkles"
     />
 
     <VAlert
@@ -301,7 +301,7 @@ const canAdvance = computed(() => {
                   v-model="file"
                   label="Arquivo .csv"
                   accept=".csv,text/csv"
-                  prepend-icon="ri-file-excel-2-line"
+                  prepend-icon="lucide-file-spreadsheet"
                   show-size
                   clearable
                   @update:model-value="onFileChange"
@@ -370,7 +370,7 @@ const canAdvance = computed(() => {
                     {{ row.column }}
                   </td>
                   <td class="text-center text-disabled">
-                    <VIcon icon="ri-arrow-right-line" />
+                    <VIcon icon="lucide-arrow-right" />
                   </td>
                   <td>
                     <VSelect
@@ -518,17 +518,17 @@ const canAdvance = computed(() => {
 
       <VCardText class="import-actions d-flex justify-space-between gap-2">
         <VBtn
-          variant="tonal"
-          color="secondary"
+          variant="outlined"
+          color="default"
           :disabled="step === 1 || step === 4 || importing"
-          prepend-icon="ri-arrow-left-line"
+          prepend-icon="lucide-arrow-left"
           @click="prev"
         >
           Voltar
         </VBtn>
         <VBtn
           v-if="step < 4"
-          append-icon="ri-arrow-right-line"
+          append-icon="lucide-arrow-right"
           :disabled="!canAdvance"
           :loading="importing"
           @click="next"
@@ -538,7 +538,7 @@ const canAdvance = computed(() => {
         <VBtn
           v-else
           color="success"
-          prepend-icon="ri-restart-line"
+          prepend-icon="lucide-rotate-ccw"
           @click="restart"
         >
           Nova importação

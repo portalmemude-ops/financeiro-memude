@@ -363,12 +363,12 @@ async function doReverse() {
     <AppPageHeader
       title="Contas a Receber"
       subtitle="Recebíveis, regras de NFS-e e baixas"
-      icon="ri-arrow-down-circle-line"
+      icon="lucide-circle-arrow-down"
     >
       <template #actions>
         <VBtn
           v-if="app.canManageFinance"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Nova conta
@@ -385,7 +385,7 @@ async function doReverse() {
         <KpiCard
           title="A receber (aberto)"
           :value="formatBRL(sumOutstanding(open))"
-          icon="ri-time-line"
+          icon="lucide-clock"
           color="info"
           :subtitle="`${open.length} título(s)`"
         />
@@ -398,7 +398,7 @@ async function doReverse() {
         <KpiCard
           title="Inadimplência"
           :value="formatBRL(sumOutstanding(overdue))"
-          icon="ri-error-warning-line"
+          icon="lucide-circle-alert"
           color="error"
           :subtitle="`${overdue.length} vencido(s)`"
         />
@@ -411,7 +411,7 @@ async function doReverse() {
         <KpiCard
           title="Recebido no mês"
           :value="formatBRL(receivedThisMonth)"
-          icon="ri-checkbox-circle-line"
+          icon="lucide-circle-check"
           color="success"
           subtitle="Regime de caixa realizado"
         />
@@ -424,7 +424,7 @@ async function doReverse() {
         <KpiCard
           title="Valor nominal cadastrado"
           :value="formatBRL(sumNominal(registered))"
-          icon="ri-stack-line"
+          icon="lucide-layers"
           color="primary"
           :subtitle="`${registered.length} lançamento(s)`"
         />
@@ -437,7 +437,7 @@ async function doReverse() {
           v-model="search"
           aria-label="Buscar descrição ou cliente"
           placeholder="Buscar descrição/cliente"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 280px;"
           clearable
@@ -520,8 +520,7 @@ async function doReverse() {
         <template #item.invoiceRule="{ item }">
           <VChip
             size="small"
-            label
-            color="secondary"
+            color="primary"
           >
             {{ invoiceRuleLabels[item.invoiceRule] }}
           </VChip>
@@ -533,7 +532,7 @@ async function doReverse() {
             class="ms-1"
           >
             <VIcon
-              icon="ri-file-text-line"
+              icon="lucide-file-text"
               size="18"
               color="success"
             />
@@ -543,7 +542,7 @@ async function doReverse() {
           </a>
           <VIcon
             v-else-if="invoiceOf(item.id)"
-            icon="ri-file-text-line"
+            icon="lucide-file-text"
             size="18"
             class="ms-1"
             color="success"
@@ -571,7 +570,7 @@ async function doReverse() {
             >
               <VIcon
                 start
-                icon="ri-check-double-line"
+                icon="lucide-check-check"
               />
               Receber
             </VBtn>
@@ -581,7 +580,7 @@ async function doReverse() {
               aria-label="Estornar recebimento"
               @click="openReverse(item)"
             >
-              <VIcon icon="ri-arrow-go-back-line" />
+              <VIcon icon="lucide-undo-2" />
               <VTooltip activator="parent">
                 Estornar último recebimento
               </VTooltip>
@@ -592,7 +591,7 @@ async function doReverse() {
               aria-label="Editar conta"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar conta
               </VTooltip>
@@ -603,7 +602,7 @@ async function doReverse() {
               aria-label="Cancelar conta"
               @click="askCancel(item)"
             >
-              <VIcon icon="ri-close-circle-line" />
+              <VIcon icon="lucide-circle-x" />
               <VTooltip activator="parent">
                 Cancelar conta
               </VTooltip>
@@ -614,7 +613,7 @@ async function doReverse() {
               aria-label="Excluir conta permanentemente"
               @click="askDelete(item)"
             >
-              <VIcon icon="ri-delete-bin-line" />
+              <VIcon icon="lucide-trash-2" />
               <VTooltip activator="parent">
                 Excluir permanentemente
               </VTooltip>
@@ -961,8 +960,8 @@ async function doReverse() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar
@@ -1041,8 +1040,8 @@ async function doReverse() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="recvDialog = false"
           >
             Cancelar
@@ -1087,8 +1086,8 @@ async function doReverse() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="reverseDialog = false"
           >
             Voltar

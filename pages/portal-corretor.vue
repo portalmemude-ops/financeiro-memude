@@ -93,10 +93,10 @@ const pendingCommission = computed(() =>
 )
 
 const kpis = computed(() => [
-  { title: 'Minhas vendas (mês)', value: String(mySalesMonth.value.length), icon: 'ri-home-4-line', color: 'primary', subtitle: `${mySales.value.length} no total` },
-  { title: 'VGV do mês', value: formatBRLCompact(myVgv.value), icon: 'ri-funds-line', color: 'info', subtitle: 'Valor geral de vendas' },
-  { title: 'Comissão acumulada', value: formatBRL(accumulatedCommission.value), icon: 'ri-hand-coin-line', color: 'success', subtitle: 'Splits do corretor' },
-  { title: 'Comissão pendente', value: formatBRL(pendingCommission.value), icon: 'ri-time-line', color: 'warning', subtitle: 'A receber' },
+  { title: 'Minhas vendas (mês)', value: String(mySalesMonth.value.length), icon: 'lucide-house', color: 'primary', subtitle: `${mySales.value.length} no total` },
+  { title: 'VGV do mês', value: formatBRLCompact(myVgv.value), icon: 'lucide-trending-up', color: 'info', subtitle: 'Valor geral de vendas' },
+  { title: 'Comissão acumulada', value: formatBRL(accumulatedCommission.value), icon: 'lucide-hand-coins', color: 'success', subtitle: 'Splits do corretor' },
+  { title: 'Comissão pendente', value: formatBRL(pendingCommission.value), icon: 'lucide-clock', color: 'warning', subtitle: 'A receber' },
 ])
 
 const salesHeaders = [
@@ -123,7 +123,7 @@ const myFunnelByStage = computed(() =>
     <AppPageHeader
       title="Portal do corretor"
       subtitle="Acompanhe suas vendas, comissões e funil"
-      icon="ri-user-star-line"
+      icon="lucide-user-round-check"
     />
 
     <!-- Exclusivo da imobiliária -->
@@ -131,7 +131,7 @@ const myFunnelByStage = computed(() =>
       v-if="app.isAgency"
       type="warning"
       variant="tonal"
-      icon="ri-lock-line"
+      icon="lucide-lock"
       text="Disponível apenas para a imobiliária."
     />
 
@@ -146,7 +146,7 @@ const myFunnelByStage = computed(() =>
             v-model="brokerId"
             label="Visualizar como corretor"
             :items="commissionBrokers"
-            prepend-inner-icon="ri-user-line"
+            prepend-inner-icon="lucide-user"
             density="compact"
             hide-details
             style="max-inline-size: 360px;"
@@ -326,7 +326,7 @@ const myFunnelByStage = computed(() =>
         v-else-if="app.currentUserId && !app.isHydrating"
         type="info"
         variant="tonal"
-        icon="ri-user-unfollow-line"
+        icon="lucide-user-x"
         title="Login ainda não vinculado a um corretor"
         text="Peça ao administrador para vincular o seu usuário ao seu cadastro de corretor. Depois disso, suas vendas e comissões aparecem aqui."
       />

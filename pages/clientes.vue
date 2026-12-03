@@ -76,12 +76,12 @@ async function save() {
     <AppPageHeader
       title="Clientes"
       subtitle="Cadastro de clientes / tomadores"
-      icon="ri-user-3-line"
+      icon="lucide-user-round"
     >
       <template #actions>
         <VBtn
           v-if="app.canManageFinance"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo cliente
@@ -95,7 +95,7 @@ async function save() {
           v-model="search"
           placeholder="Buscar por nome, documento ou e-mail"
           aria-label="Buscar por nome, documento ou e-mail"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 360px;"
           clearable
@@ -197,8 +197,8 @@ async function save() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

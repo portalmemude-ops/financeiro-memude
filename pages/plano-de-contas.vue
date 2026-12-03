@@ -106,12 +106,12 @@ async function doToggle() {
     <AppPageHeader
       title="Plano de contas"
       subtitle="Estrutura hierárquica de receitas e despesas"
-      icon="ri-node-tree"
+      icon="lucide-network"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Nova conta
@@ -132,7 +132,6 @@ async function doToggle() {
               <VChip
                 :color="accountTypeMeta[group.type].color"
                 size="small"
-                label
               >
                 {{ accountTypeMeta[group.type].label }}
               </VChip>
@@ -163,7 +162,6 @@ async function doToggle() {
                   <VChip
                     :color="account.isActive ? 'success' : 'secondary'"
                     size="x-small"
-                    label
                   >
                     {{ account.isActive ? 'Ativo' : 'Inativo' }}
                   </VChip>
@@ -171,7 +169,6 @@ async function doToggle() {
                     v-if="account.countsInResult === false"
                     color="info"
                     size="x-small"
-                    label
                   >
                     Fora do faturamento
                     <VTooltip activator="parent">
@@ -190,7 +187,7 @@ async function doToggle() {
                     @click="openEdit(account)"
                   >
                     <VIcon
-                      icon="ri-pencil-line"
+                      icon="lucide-pencil"
                       size="18"
                     />
                     <VTooltip activator="parent">
@@ -204,7 +201,7 @@ async function doToggle() {
                     @click="askToggle(account)"
                   >
                     <VIcon
-                      :icon="account.isActive ? 'ri-forbid-line' : 'ri-check-line'"
+                      :icon="account.isActive ? 'lucide-ban' : 'lucide-check'"
                       size="18"
                     />
                     <VTooltip activator="parent">
@@ -300,8 +297,8 @@ async function doToggle() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

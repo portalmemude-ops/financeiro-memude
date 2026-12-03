@@ -18,10 +18,10 @@ watch([() => app.currentUserId, () => app.isHydrating, () => app.isSuperAdmin], 
 }, { immediate: true })
 
 const kpis = computed(() => [
-  { title: 'Receita do mês (grupo)', value: formatBRL(totals.value.income), icon: 'ri-arrow-down-circle-line', color: 'success' },
-  { title: 'Despesa do mês (grupo)', value: formatBRL(totals.value.expense), icon: 'ri-arrow-up-circle-line', color: 'error' },
-  { title: 'Resultado do mês', value: formatBRL(totals.value.balance), icon: 'ri-scales-3-line', color: totals.value.balance >= 0 ? 'primary' : 'warning' },
-  { title: 'Inadimplência (grupo)', value: formatBRL(totals.value.overdueAmount), icon: 'ri-error-warning-line', color: 'warning' },
+  { title: 'Receita do mês (grupo)', value: formatBRL(totals.value.income), icon: 'lucide-circle-arrow-down', color: 'success' },
+  { title: 'Despesa do mês (grupo)', value: formatBRL(totals.value.expense), icon: 'lucide-circle-arrow-up', color: 'error' },
+  { title: 'Resultado do mês', value: formatBRL(totals.value.balance), icon: 'lucide-scale', color: totals.value.balance >= 0 ? 'primary' : 'warning' },
+  { title: 'Inadimplência (grupo)', value: formatBRL(totals.value.overdueAmount), icon: 'lucide-circle-alert', color: 'warning' },
 ])
 
 const chartSeries = computed(() => [
@@ -63,7 +63,7 @@ const headers = [
     <AppPageHeader
       title="Dashboard consolidado"
       subtitle="Visão somada e comparativo entre as empresas do grupo"
-      icon="ri-stack-line"
+      icon="lucide-layers"
     />
 
     <VAlert
@@ -121,7 +121,7 @@ const headers = [
                     size="28"
                   >
                     <VIcon
-                      :icon="item.company.type === 'real_estate' ? 'ri-building-2-line' : 'ri-megaphone-line'"
+                      :icon="item.company.type === 'real_estate' ? 'lucide-building-2' : 'lucide-megaphone'"
                       size="16"
                     />
                   </VAvatar>

@@ -144,14 +144,14 @@ async function doDelete() {
     <AppPageHeader
       title="Contas e Saldos"
       subtitle="Saldo de cada conta bancária e transferências entre elas"
-      icon="ri-bank-line"
+      icon="lucide-landmark"
     >
       <template #actions>
         <VBtn
           v-if="app.canManageFinance"
-          variant="tonal"
-          color="secondary"
-          prepend-icon="ri-scales-3-line"
+          variant="outlined"
+          color="default"
+          prepend-icon="lucide-scale"
           class="me-2"
           @click="openNew('adjustment')"
         >
@@ -159,7 +159,7 @@ async function doDelete() {
         </VBtn>
         <VBtn
           v-if="app.canManageFinance"
-          prepend-icon="ri-arrow-left-right-line"
+          prepend-icon="lucide-arrow-left-right"
           @click="openNew('transfer')"
         >
           Nova transferência
@@ -176,7 +176,7 @@ async function doDelete() {
         <KpiCard
           title="Caixa total"
           :value="formatBRL(total)"
-          icon="ri-wallet-3-line"
+          icon="lucide-wallet"
           :color="total >= 0 ? 'success' : 'error'"
           subtitle="Soma de todas as contas"
         />
@@ -189,7 +189,7 @@ async function doDelete() {
         <KpiCard
           title="Contas ativas"
           :value="String(balances.length)"
-          icon="ri-bank-line"
+          icon="lucide-landmark"
           color="info"
           subtitle="Com movimento registrado"
         />
@@ -202,7 +202,7 @@ async function doDelete() {
         <KpiCard
           title="Contas negativas"
           :value="String(negativeAccounts.length)"
-          icon="ri-error-warning-line"
+          icon="lucide-circle-alert"
           :color="negativeAccounts.length ? 'error' : 'success'"
           subtitle="Saldo abaixo de zero"
         />
@@ -215,7 +215,7 @@ async function doDelete() {
         <KpiCard
           title="Transferências"
           :value="String(transfers.length)"
-          icon="ri-arrow-left-right-line"
+          icon="lucide-arrow-left-right"
           color="primary"
           subtitle="Movimentações entre contas"
         />
@@ -348,7 +348,6 @@ async function doDelete() {
           <VChip
             v-else
             size="small"
-            label
             color="info"
           >
             Ajuste de entrada
@@ -359,7 +358,6 @@ async function doDelete() {
           <VChip
             v-else
             size="small"
-            label
             color="warning"
           >
             Ajuste de saída
@@ -375,7 +373,7 @@ async function doDelete() {
             aria-label="Excluir transferência"
             @click="askDelete(item)"
           >
-            <VIcon icon="ri-delete-bin-line" />
+            <VIcon icon="lucide-trash-2" />
             <VTooltip activator="parent">
               Excluir transferência
             </VTooltip>
@@ -499,7 +497,7 @@ async function doDelete() {
               >
                 <VCard
                   variant="tonal"
-                  color="secondary"
+                  color="primary"
                 >
                   <VCardText class="py-3">
                     <div class="text-caption mb-2">
@@ -526,8 +524,8 @@ async function doDelete() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

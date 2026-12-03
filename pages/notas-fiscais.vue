@@ -143,7 +143,7 @@ function doCancel() {
     <AppPageHeader
       title="Notas Fiscais (NFS-e)"
       subtitle="Emissão e acompanhamento de notas de serviço"
-      icon="ri-file-text-line"
+      icon="lucide-file-text"
     />
 
     <!-- Integração ativa (certificado A1 + SEFIN Fortaleza) -->
@@ -153,7 +153,7 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-3"
-      icon="ri-shield-check-line"
+      icon="lucide-shield-check"
     >
       Emissão real conectada à SEFIN Fortaleza
       <strong>({{ nfse.ambiente === 'producao' ? 'Produção' : 'Homologação' }})</strong>
@@ -172,7 +172,7 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-3"
-      icon="ri-error-warning-line"
+      icon="lucide-circle-alert"
     >
       Certificado A1 configurado, mas inválido: {{ cert.error }}
     </VAlert>
@@ -184,7 +184,7 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-3"
-      icon="ri-information-line"
+      icon="lucide-info"
     >
       A emissão automática está desligada até o certificado digital ser configurado pelo administrador.
     </VAlert>
@@ -196,7 +196,7 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-6"
-      icon="ri-calendar-close-line"
+      icon="lucide-calendar-x"
     >
       O certificado digital vence em {{ cert.daysToExpire }} dia(s). Renove-o para não interromper a emissão.
     </VAlert>
@@ -214,7 +214,7 @@ function doCancel() {
         <KpiCard
           title="Emitidas"
           :value="String(issued.length)"
-          icon="ri-checkbox-circle-line"
+          icon="lucide-circle-check"
           color="success"
         />
       </VCol>
@@ -226,7 +226,7 @@ function doCancel() {
         <KpiCard
           title="Pendentes"
           :value="String(pending.length)"
-          icon="ri-time-line"
+          icon="lucide-clock"
           color="warning"
         />
       </VCol>
@@ -238,7 +238,7 @@ function doCancel() {
         <KpiCard
           title="Com erro"
           :value="String(withError.length)"
-          icon="ri-error-warning-line"
+          icon="lucide-circle-alert"
           color="error"
         />
       </VCol>
@@ -250,7 +250,7 @@ function doCancel() {
         <KpiCard
           title="Valor total emitido"
           :value="formatBRL(totalIssued)"
-          icon="ri-money-dollar-circle-line"
+          icon="lucide-circle-dollar-sign"
           color="primary"
         />
       </VCol>
@@ -262,7 +262,7 @@ function doCancel() {
           v-model="search"
           placeholder="Buscar por tomador, documento ou número"
           aria-label="Buscar por tomador, documento ou número"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 360px;"
           clearable
@@ -326,7 +326,7 @@ function doCancel() {
               <template #activator="{ props }">
                 <VIcon
                   v-bind="props"
-                  icon="ri-error-warning-line"
+                  icon="lucide-circle-alert"
                   color="error"
                   size="18"
                 />
@@ -348,7 +348,7 @@ function doCancel() {
               :loading="busyId === item.id"
               @click="askIssue(item)"
             >
-              <VIcon icon="ri-send-plane-line" />
+              <VIcon icon="lucide-send" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -371,7 +371,7 @@ function doCancel() {
               :loading="busyId === item.id"
               @click="consult(item)"
             >
-              <VIcon icon="ri-refresh-line" />
+              <VIcon icon="lucide-refresh-cw" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -386,7 +386,7 @@ function doCancel() {
               :loading="busyId === item.id"
               @click="askIssue(item)"
             >
-              <VIcon icon="ri-refresh-line" />
+              <VIcon icon="lucide-refresh-cw" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -400,7 +400,7 @@ function doCancel() {
               aria-label="Ver detalhes da NFS-e"
               @click="openDetail(item)"
             >
-              <VIcon icon="ri-eye-line" />
+              <VIcon icon="lucide-eye" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -415,7 +415,7 @@ function doCancel() {
               :loading="busyId === item.id"
               @click="askCancel(item)"
             >
-              <VIcon icon="ri-close-circle-line" />
+              <VIcon icon="lucide-circle-x" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -499,7 +499,7 @@ function doCancel() {
             <VBtn
               variant="tonal"
               color="error"
-              prepend-icon="ri-external-link-line"
+              prepend-icon="lucide-external-link"
               :href="detail.publicUrl"
               target="_blank"
               rel="noopener noreferrer"
@@ -510,7 +510,7 @@ function doCancel() {
             <VBtn
               variant="tonal"
               color="info"
-              prepend-icon="ri-code-line"
+              prepend-icon="lucide-code"
               :disabled="!detail.xmlBase64"
               @click="downloadXml(detail)"
             >
@@ -526,8 +526,8 @@ function doCancel() {
         </VCardText>
         <VCardText class="d-flex justify-end pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="detailDialog = false"
           >
             Fechar

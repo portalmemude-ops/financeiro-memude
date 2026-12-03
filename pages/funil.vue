@@ -157,7 +157,7 @@ async function save() {
     <AppPageHeader
       title="Funil de Vendas"
       subtitle="Pipeline visual — arraste os cards entre estágios"
-      icon="ri-filter-3-line"
+      icon="lucide-filter"
     >
       <template #actions>
         <VSelect
@@ -173,7 +173,7 @@ async function save() {
         />
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo lead
@@ -199,7 +199,7 @@ async function save() {
           <KpiCard
             title="Leads no funil"
             :value="String(conversion.total)"
-            icon="ri-user-search-line"
+            icon="lucide-user-search"
             color="info"
           />
         </VCol>
@@ -210,7 +210,7 @@ async function save() {
           <KpiCard
             title="Valor em pipeline"
             :value="formatBRLCompact(conversion.pipelineValue)"
-            icon="ri-funds-line"
+            icon="lucide-trending-up"
             color="primary"
           />
         </VCol>
@@ -221,7 +221,7 @@ async function save() {
           <KpiCard
             title="Taxa de fechamento"
             :value="`${conversion.closeRate}%`"
-            icon="ri-percent-line"
+            icon="lucide-percent"
             color="success"
           />
         </VCol>
@@ -244,7 +244,6 @@ async function save() {
               <VChip
                 :color="m.color"
                 size="small"
-                label
                 class="mb-2"
               >
                 {{ m.label }}
@@ -280,7 +279,6 @@ async function save() {
               <VChip
                 :color="col.color"
                 size="small"
-                label
               >
                 {{ col.label }}
               </VChip>
@@ -308,7 +306,7 @@ async function save() {
                   <span class="font-weight-medium">{{ card.contactName }}</span>
                   <VIcon
                     v-if="canEditCard(card)"
-                    icon="ri-draggable"
+                    icon="lucide-grip-vertical"
                     size="16"
                     class="text-disabled"
                   />
@@ -320,15 +318,14 @@ async function save() {
                   <span class="text-body-2 font-weight-medium text-primary">{{ formatBRLCompact(card.estimatedValue ?? 0) }}</span>
                   <VChip
                     size="x-small"
-                    label
-                    color="secondary"
+                    color="default"
                   >
                     {{ daysInStage(card) }}d
                   </VChip>
                 </div>
                 <div class="text-caption text-disabled mt-1">
                   <VIcon
-                    icon="ri-user-line"
+                    icon="lucide-user"
                     size="12"
                   /> {{ finance.employeeName(card.brokerId) }}
                 </div>
@@ -431,8 +428,8 @@ async function save() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

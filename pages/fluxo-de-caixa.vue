@@ -81,7 +81,7 @@ const negativeProjection = computed(() => m.projection.value.find(p => p.project
     <AppPageHeader
       title="Fluxo de Caixa"
       subtitle="Realizado, previsto e saldo projetado"
-      icon="ri-line-chart-line"
+      icon="lucide-chart-line"
     />
 
     <VAlert
@@ -89,7 +89,7 @@ const negativeProjection = computed(() => m.projection.value.find(p => p.project
       type="error"
       variant="tonal"
       class="mb-6"
-      prepend-icon="ri-alarm-warning-line"
+      prepend-icon="lucide-triangle-alert"
     >
       Atenção: saldo projetado fica <strong>negativo</strong> nos próximos {{ negativeProjection.days }} dias
       ({{ formatBRL(negativeProjection.projected) }}). Reavalie pagamentos ou antecipe recebimentos.
@@ -105,7 +105,7 @@ const negativeProjection = computed(() => m.projection.value.find(p => p.project
         <KpiCard
           title="Saldo realizado (mês)"
           :value="formatBRL(m.realized.value.balance)"
-          icon="ri-wallet-3-line"
+          icon="lucide-wallet"
           :color="m.realized.value.balance >= 0 ? 'success' : 'error'"
         />
       </VCol>
@@ -119,7 +119,7 @@ const negativeProjection = computed(() => m.projection.value.find(p => p.project
         <KpiCard
           :title="`Projeção ${p.days} dias`"
           :value="formatBRL(p.projected)"
-          icon="ri-funds-line"
+          icon="lucide-trending-up"
           :color="p.projected >= 0 ? 'primary' : 'error'"
           :subtitle="`+${formatBRLCompact(p.futureIn)} entradas · −${formatBRLCompact(p.futureOut)} saídas`"
         />
@@ -207,12 +207,11 @@ const negativeProjection = computed(() => m.projection.value.find(p => p.project
           <VChip
             :color="item.kind === 'income' ? 'success' : 'error'"
             size="small"
-            label
           >
             <VIcon
               start
               size="16"
-              :icon="item.kind === 'income' ? 'ri-arrow-down-line' : 'ri-arrow-up-line'"
+              :icon="item.kind === 'income' ? 'lucide-arrow-down' : 'lucide-arrow-up'"
             />
             {{ item.kind === 'income' ? 'Entrada' : 'Saída' }}
           </VChip>

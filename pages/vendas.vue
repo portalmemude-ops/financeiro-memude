@@ -137,12 +137,12 @@ function openDetails(s: Sale) {
     <AppPageHeader
       title="Vendas"
       subtitle="Vendas registradas e comissões geradas"
-      icon="ri-hand-coin-line"
+      icon="lucide-hand-coins"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly && !app.isAgency"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Nova venda
@@ -168,7 +168,7 @@ function openDetails(s: Sale) {
           <KpiCard
             title="Vendas"
             :value="String(totalSales)"
-            icon="ri-file-list-3-line"
+            icon="lucide-list"
           />
         </VCol>
         <VCol
@@ -179,7 +179,7 @@ function openDetails(s: Sale) {
           <KpiCard
             title="VGV total"
             :value="formatBRLCompact(totalVgv)"
-            icon="ri-line-chart-line"
+            icon="lucide-chart-line"
           />
         </VCol>
         <VCol
@@ -190,7 +190,7 @@ function openDetails(s: Sale) {
           <KpiCard
             title="Comissão bruta"
             :value="formatBRL(totalCommission)"
-            icon="ri-coins-line"
+            icon="lucide-coins"
           />
         </VCol>
         <VCol
@@ -201,7 +201,7 @@ function openDetails(s: Sale) {
           <KpiCard
             title="Comissão líquida"
             :value="formatBRL(totalNetCommission)"
-            icon="ri-wallet-3-line"
+            icon="lucide-wallet"
           />
         </VCol>
       </VRow>
@@ -296,7 +296,7 @@ function openDetails(s: Sale) {
                 aria-label="Ver detalhes da venda"
                 @click="openDetails(item)"
               >
-                <VIcon icon="ri-eye-line" />
+                <VIcon icon="lucide-eye" />
                 <VTooltip activator="parent">
                   Ver detalhes
                 </VTooltip>
@@ -485,8 +485,8 @@ function openDetails(s: Sale) {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar
@@ -725,8 +725,8 @@ function openDetails(s: Sale) {
 
         <VCardText class="d-flex justify-end pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="detailsDialog = false"
           >
             Fechar

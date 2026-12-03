@@ -97,12 +97,12 @@ const commissionHint = computed(() => {
     <AppPageHeader
       title="Empreendimentos"
       subtitle="Cadastro de empreendimentos e regras de comissão"
-      icon="ri-building-line"
+      icon="lucide-building"
     >
       <template #actions>
         <VBtn
           v-if="app.canManageFinance"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo empreendimento
@@ -116,7 +116,7 @@ const commissionHint = computed(() => {
           v-model="search"
           aria-label="Buscar por nome, construtora ou endereço"
           placeholder="Buscar por nome, construtora ou endereço"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 320px;"
           clearable
@@ -162,7 +162,7 @@ const commissionHint = computed(() => {
                     variant="tonal"
                     rounded
                   >
-                    <VIcon icon="ri-building-2-line" />
+                    <VIcon icon="lucide-building-2" />
                   </VAvatar>
                 </template>
                 <VCardTitle>{{ dv.name }}</VCardTitle>
@@ -171,7 +171,6 @@ const commissionHint = computed(() => {
                   <VChip
                     :color="dv.type === 'launch' ? 'primary' : 'info'"
                     size="small"
-                    label
                   >
                     {{ developmentTypeLabels[dv.type] }}
                   </VChip>
@@ -184,7 +183,7 @@ const commissionHint = computed(() => {
                   class="text-body-2 mb-3"
                 >
                   <VIcon
-                    icon="ri-map-pin-line"
+                    icon="lucide-map-pin"
                     size="14"
                   /> {{ dv.address }}
                 </div>
@@ -212,7 +211,6 @@ const commissionHint = computed(() => {
                   <VChip
                     :color="dv.isActive ? 'success' : 'secondary'"
                     size="small"
-                    label
                   >
                     {{ dv.isActive ? 'Ativo' : 'Inativo' }}
                   </VChip>
@@ -227,7 +225,7 @@ const commissionHint = computed(() => {
                     aria-label="Editar empreendimento"
                     @click="openEdit(dv)"
                   >
-                    <VIcon icon="ri-pencil-line" />
+                    <VIcon icon="lucide-pencil" />
                     <VTooltip activator="parent">
                       Editar
                     </VTooltip>
@@ -236,7 +234,7 @@ const commissionHint = computed(() => {
                     :aria-label="dv.isActive ? 'Desativar empreendimento' : 'Ativar empreendimento'"
                     @click="askToggle(dv)"
                   >
-                    <VIcon :icon="dv.isActive ? 'ri-forbid-line' : 'ri-check-line'" />
+                    <VIcon :icon="dv.isActive ? 'lucide-ban' : 'lucide-check'" />
                     <VTooltip activator="parent">
                       {{ dv.isActive ? 'Desativar' : 'Ativar' }}
                     </VTooltip>
@@ -353,8 +351,8 @@ const commissionHint = computed(() => {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar

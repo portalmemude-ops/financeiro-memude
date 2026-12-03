@@ -76,12 +76,12 @@ useHead({ title: 'Integração Core' })
     <AppPageHeader
       title="Integração com o MeMude Core"
       subtitle="Importação inicial, reconciliação e acompanhamento dos dados operacionais"
-      icon="ri-loop-right-line"
+      icon="lucide-refresh-ccw"
     >
       <template #actions>
         <VBtn
           color="primary"
-          prepend-icon="ri-refresh-line"
+          prepend-icon="lucide-refresh-cw"
           :loading="loading"
           @click="synchronize"
         >
@@ -129,7 +129,7 @@ useHead({ title: 'Integração Core' })
                 color="primary"
                 variant="tonal"
               >
-                <VIcon icon="ri-database-2-line" />
+                <VIcon icon="lucide-database" />
               </VAvatar>
             </template>
             <VCardTitle>{{ labels[item.resource] ?? item.resource }}</VCardTitle>

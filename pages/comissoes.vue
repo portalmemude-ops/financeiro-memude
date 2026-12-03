@@ -128,7 +128,7 @@ async function confirmSettle(input: SettleConfirm) {
     <AppPageHeader
       title="Comissões"
       subtitle="Motor de comissões — recebimentos, parcelas e repasses"
-      icon="ri-hand-coin-line"
+      icon="lucide-hand-coins"
     />
 
     <VAlert
@@ -150,7 +150,7 @@ async function confirmSettle(input: SettleConfirm) {
           <KpiCard
             title="Comissões geradas"
             :value="formatBRL(totalGenerated)"
-            icon="ri-money-dollar-circle-line"
+            icon="lucide-circle-dollar-sign"
             color="primary"
           />
         </VCol>
@@ -162,7 +162,7 @@ async function confirmSettle(input: SettleConfirm) {
           <KpiCard
             title="Recebido"
             :value="formatBRL(totalReceived)"
-            icon="ri-checkbox-circle-line"
+            icon="lucide-circle-check"
             color="success"
           />
         </VCol>
@@ -174,7 +174,7 @@ async function confirmSettle(input: SettleConfirm) {
           <KpiCard
             title="A receber"
             :value="formatBRL(totalPending)"
-            icon="ri-time-line"
+            icon="lucide-clock"
             color="warning"
           />
         </VCol>
@@ -186,7 +186,7 @@ async function confirmSettle(input: SettleConfirm) {
           <KpiCard
             title="Repasses a pagar"
             :value="formatBRL(totalBrokerPayouts)"
-            icon="ri-share-forward-line"
+            icon="lucide-forward"
             color="info"
           />
         </VCol>
@@ -217,8 +217,7 @@ async function confirmSettle(input: SettleConfirm) {
           <template #item.receiptType="{ item }">
             <VChip
               size="small"
-              label
-              color="secondary"
+              color="primary"
             >
               {{ receiptTypeLabels[item.receiptType] }}
             </VChip>
@@ -264,7 +263,6 @@ async function confirmSettle(input: SettleConfirm) {
               <div class="font-weight-medium mb-1">
                 <VChip
                   size="small"
-                  label
                   color="primary"
                   class="me-1"
                 >
@@ -282,7 +280,6 @@ async function confirmSettle(input: SettleConfirm) {
               <div class="font-weight-medium mb-1">
                 <VChip
                   size="small"
-                  label
                   color="primary"
                   class="me-1"
                 >
@@ -300,7 +297,6 @@ async function confirmSettle(input: SettleConfirm) {
               <div class="font-weight-medium mb-1">
                 <VChip
                   size="small"
-                  label
                   color="primary"
                   class="me-1"
                 >
@@ -433,8 +429,8 @@ async function confirmSettle(input: SettleConfirm) {
         <VDivider />
         <VCardText class="d-flex justify-end">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Fechar
