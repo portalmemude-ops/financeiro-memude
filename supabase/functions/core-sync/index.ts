@@ -145,6 +145,8 @@ async function referenceRows(client: ReturnType<typeof createClient>, table: str
 // (Contas a Receber: em aberto, vencido ou recebido parcialmente, desde que o recebido seja menor que o novo valor).
 // ---------------------------------------------------------------------------
 const AUTO_FINANCE_FROM = '2026-10-31'
+const isAutoFinanceEligible = (saleDate: unknown) =>
+  /^\d{4}-\d{2}-\d{2}/.test(String(saleDate ?? '')) && String(saleDate).slice(0, 10) >= AUTO_FINANCE_FROM
 const FINANCE_ACCOUNT = 'Conta MeMude'
 
 const num = (value: unknown) => Number(value ?? 0) || 0
@@ -192,7 +194,6 @@ async function syncSaleFinance(client: any, vendas: any[], ctx: {
   buyers: Map<string, any>
   developmentNames: Map<string, string>
   brokerNames: Map<string, string>
-  newVendaIds: Set<string>
 }) {
   const commissionRows = await must<any[]>('commissions', client.from('commissions')
     .select('id, core_venda_id, commission_installments(id, status, receivable_id), commission_splits(id, beneficiary_type, payable_id)')
@@ -207,8 +208,10 @@ async function syncSaleFinance(client: any, vendas: any[], ctx: {
   for (const row of vendas) {
     const commission = commissions.get(row.id)
     if (!commission) continue
-    const eligible = ctx.newVendaIds.has(row.id) || String(row.data_venda ?? '') >= AUTO_FINANCE_FROM
-    if (!eligible) continue
+    // Só vendas a partir do corte geram financeiro. "Venda nova" não basta: uma
+    // venda antiga lançada com atraso no Core (ou excluída aqui e recriada)
+    // contaria em dobro com o que já está no Core. O banco recusa também.
+    if (!isAutoFinanceEligible(row.data_venda)) continue
 
     const cancelled = ['cancelada', 'cancelado', 'canceled', 'cancelled'].includes(String(row.status).toLowerCase())
     const saleValue = num(row.valor_imovel)
@@ -366,7 +369,9 @@ async function handleRequest(request: Request): Promise<Response> {
   const signed = /^\d+$/.test(timestamp) && Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300
     && /^[a-f0-9]{64}$/.test(signature) && timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
   const suppliedSyncSecret = request.headers.get('x-integration-secret')
-  const trustedIntegration = Boolean(INTEGRATION_SYNC_SECRET && suppliedSyncSecret === INTEGRATION_SYNC_SECRET)
+  const trustedIntegration = Boolean(INTEGRATION_SYNC_SECRET && suppliedSyncSecret
+    && suppliedSyncSecret.length === INTEGRATION_SYNC_SECRET.length
+    && timingSafeEqual(Buffer.from(suppliedSyncSecret), Buffer.from(INTEGRATION_SYNC_SECRET)))
   if (!trustedIntegration && !signed) {
     const { data: auth, error: authError } = await finance.auth.getUser(authHeader.replace(/^Bearer\s+/i, ''))
     if (authError || !auth.user)
@@ -434,9 +439,8 @@ async function handleRequest(request: Request): Promise<Response> {
     const developmentIds = new Map((localDevelopments ?? []).map(row => [row.core_empreendimento_id, row.id]))
     const employeeIds = new Map((localEmployees ?? []).map(row => [row.core_corretor_id, row.id]))
 
-    // Vendas que já existiam no financeiro antes desta execução (para identificar vendas novas)
+    // Unidade atual de cada venda já espelhada (para não sobrescrever ajustes locais)
     const knownSales = await referenceRows(finance, 'sales', 'core_venda_id,unit')
-    const knownVendaIds = new Set(knownSales.map(row => row.core_venda_id))
     const currentUnits = new Map(knownSales.map(row => [row.core_venda_id, row.unit]))
     const builders = new Map(empreendimentos.map((row: any) => [row.id, row.construtoras?.nome ?? null]))
     // Vendas excluídas só no financeiro (tabela integration_ignored_records) não são recriadas.
@@ -489,8 +493,7 @@ async function handleRequest(request: Request): Promise<Response> {
 
     const developmentNames = new Map(empreendimentos.map((row: any) => [row.id, row.nome]))
     const brokerNames = new Map(corretores.map((row: any) => [row.id, `${row.profiles?.first_name ?? ''} ${row.profiles?.last_name ?? ''}`.trim() || `Corretor ${row.creci}`]))
-    const newVendaIds = new Set<string>(vendas.map((row: any) => row.id).filter((id: string) => !knownVendaIds.has(id)))
-    await syncSaleFinance(finance, vendas, { saleIds, employeeIds, buyers, developmentNames, brokerNames, newVendaIds })
+    await syncSaleFinance(finance, vendas, { saleIds, employeeIds, buyers, developmentNames, brokerNames })
 
     const counts = { corretores: corretores.length, empreendimentos: empreendimentos.length, leads: leads.length, vendas: vendas.length }
     const completedAt = new Date().toISOString()
