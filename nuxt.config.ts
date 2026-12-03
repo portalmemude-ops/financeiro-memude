@@ -11,13 +11,20 @@ export default defineNuxtConfig({
 
       meta: [
         { name: 'description', content: 'Gestão financeira do Portal MeMude.' },
-        { name: 'theme-color', content: '#422f91' },
+        { name: 'theme-color', content: '#422F91' },
         { property: 'og:title', content: 'MeMude Financeiro' },
         { property: 'og:description', content: 'Gestão financeira do Portal MeMude.' },
         { property: 'og:image', content: '/portal-memude-social.png' },
       ],
 
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+
+        // Plus Jakarta Sans, a mesma fonte do MeMude Connect.
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap' },
+      ],
     },
   },
 

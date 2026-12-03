@@ -9,8 +9,9 @@ const companyIcon = computed(() => appStore.isRealEstate ? 'ri-building-line' : 
 
 <template>
   <VBtn
-    variant="tonal"
+    variant="outlined"
     color="default"
+    size="small"
     class="company-selector text-none"
     :icon="xs"
     :prepend-icon="xs ? undefined : companyIcon"

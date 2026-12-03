@@ -5,98 +5,69 @@ import { useAuthStore } from '@/stores/auth'
 const appStore = useAppStore()
 const auth = useAuthStore()
 
-async function logout() {
-  await auth.logout()
-}
-
 const initials = computed(() =>
   appStore.currentUser.fullName
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
-    .map(p => p[0])
+    .map(part => part[0])
     .join('')
     .toUpperCase(),
 )
 </script>
 
 <template>
-  <VBadge
-    dot
-    location="bottom right"
-    offset-x="3"
-    offset-y="3"
-    color="success"
-    bordered
+  <VMenu
+    width="240"
+    location="bottom end"
   >
-    <VAvatar
-      class="cursor-pointer"
-      :color="appStore.currentUser.avatarColor"
-      variant="tonal"
-    >
-      <span class="text-sm font-weight-medium">{{ initials }}</span>
-
-      <!-- SECTION Menu -->
-      <VMenu
-        activator="parent"
-        width="240"
-        location="bottom end"
-        offset="14px"
+    <template #activator="{ props }">
+      <IconBtn
+        v-bind="props"
+        aria-label="Abrir menu da conta"
       >
-        <VList>
-          <!-- 👉 User Avatar & Name -->
-          <VListItem>
-            <template #prepend>
-              <VListItemAction start>
-                <VBadge
-                  dot
-                  location="bottom right"
-                  offset-x="3"
-                  offset-y="3"
-                  color="success"
-                >
-                  <VAvatar
-                    :color="appStore.currentUser.avatarColor"
-                    variant="tonal"
-                  >
-                    <span class="text-sm font-weight-medium">{{ initials }}</span>
-                  </VAvatar>
-                </VBadge>
-              </VListItemAction>
-            </template>
+        <VAvatar
+          size="32"
+          class="user-avatar"
+        >
+          <span>{{ initials || '?' }}</span>
+        </VAvatar>
+      </IconBtn>
+    </template>
 
-            <VListItemTitle class="font-weight-semibold">
-              {{ appStore.currentUser.fullName }}
-            </VListItemTitle>
-            <VListItemSubtitle>{{ roleLabels[appStore.currentRole] }}</VListItemSubtitle>
-          </VListItem>
-          <VDivider class="my-2" />
-
-          <!-- 👉 Configurações -->
-          <VListItem to="/configuracoes">
-            <template #prepend>
-              <VIcon
-                class="me-2"
-                icon="ri-settings-4-line"
-                size="22"
-              />
-            </template>
-            <VListItemTitle>Configurações</VListItemTitle>
-          </VListItem>
-
-          <!-- 👉 Logout -->
-          <VListItem @click="logout">
-            <template #prepend>
-              <VIcon
-                class="me-2"
-                icon="ri-logout-box-r-line"
-                size="22"
-              />
-            </template>
-            <VListItemTitle>Sair</VListItemTitle>
-          </VListItem>
-        </VList>
-      </VMenu>
-    </VAvatar>
-  </VBadge>
+    <VList density="comfortable">
+      <VListItem>
+        <VListItemTitle class="font-weight-bold">
+          {{ appStore.currentUser.fullName }}
+        </VListItemTitle>
+        <VListItemSubtitle>{{ roleLabels[appStore.currentRole] }}</VListItemSubtitle>
+      </VListItem>
+      <VDivider class="my-1" />
+      <VListItem
+        to="/minha-conta"
+        prepend-icon="lucide-shield-check"
+        title="Minha conta e segurança"
+      />
+      <VListItem
+        v-if="!appStore.isBroker"
+        to="/notificacoes"
+        prepend-icon="lucide-bell"
+        title="Notificações"
+      />
+      <VListItem
+        prepend-icon="lucide-log-out"
+        title="Sair"
+        @click="auth.logout()"
+      />
+    </VList>
+  </VMenu>
 </template>
+
+<style scoped>
+.user-avatar {
+  background: rgb(var(--v-theme-accent));
+  color: rgb(var(--v-theme-primary));
+  font-size: 12px;
+  font-weight: 800;
+}
+</style>

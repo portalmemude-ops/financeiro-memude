@@ -94,6 +94,8 @@ const sources: BundleScriptConfig = {
     // 'json/gg.json',
 
     // Iconify JSON file (@iconify/json is a package name, /json/ is directory where files are, then filename)
+    // Lucide: o mesmo conjunto de ícones do MeMude Connect.
+    require.resolve('@iconify-json/lucide/icons.json'),
     require.resolve('@iconify-json/ri/icons.json'),
 
     {

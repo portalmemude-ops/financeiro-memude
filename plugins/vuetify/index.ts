@@ -8,8 +8,12 @@ import { themes } from './theme'
 
 import '@core/scss/template/libs/vuetify/index.scss'
 import 'vuetify/styles'
+import '../../assets/styles/memude.scss'
 
 export default defineNuxtPlugin(nuxtApp => {
+  // Tema escolhido pelo usuário (cookie gravado pelo botão claro/escuro).
+  const savedTheme = useCookie('memude-theme').value === 'dark' ? 'dark' : 'light'
+
   const vuetify = createVuetify({
     ssr: true,
     aliases: {
@@ -18,7 +22,7 @@ export default defineNuxtPlugin(nuxtApp => {
     defaults,
     icons,
     theme: {
-      defaultTheme: 'light',
+      defaultTheme: savedTheme,
       themes,
     },
   })

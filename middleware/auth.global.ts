@@ -6,12 +6,21 @@
 
 const publicPages = new Set(['/login', '/register', '/aceitar-convite'])
 
-export default defineNuxtRouteMiddleware(to => {
+export default defineNuxtRouteMiddleware(async to => {
   const user = useSupabaseUser()
 
   if (!user.value && !publicPages.has(to.path))
     return navigateTo('/login')
 
-  if (user.value && publicPages.has(to.path) && to.path !== '/aceitar-convite')
+  if (!user.value)
+    return
+
+  // Verificação em duas etapas ativada e código ainda não digitado nesta
+  // sessão: só a tela de login (etapa do código) fica acessível.
+  const pending = await pendingMfaFactor().catch(() => null)
+  if (pending)
+    return to.path === '/login' ? undefined : navigateTo('/login')
+
+  if (publicPages.has(to.path) && to.path !== '/aceitar-convite')
     return navigateTo('/dashboard')
 })
