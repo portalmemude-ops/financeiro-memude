@@ -20,6 +20,7 @@ import { Buffer } from 'node:buffer'
 // ============================================================================
 import { readFileSync } from 'node:fs'
 import forge from 'node-forge'
+import { certificateMatchesCnpj } from '../hardening'
 
 export interface LoadedCertificate {
 
@@ -173,6 +174,25 @@ export function getTlsOptions(): { pfx: Buffer; passphrase: string } {
   const cert = loadCertificate()
 
   return { pfx: cert.pfx, passphrase: cert.passphrase }
+}
+
+/**
+ * Só deixa emitir/cancelar se o titular do A1 for o próprio CNPJ da empresa.
+ * Impede que uma empresa troque o CNPJ cadastrado e assine com o certificado
+ * de outra. Erro de leitura do certificado não expõe detalhes ao navegador.
+ */
+export function assertCertificateForCompany(companyCnpj: string | null | undefined): void {
+  let holder: string | undefined
+  try {
+    holder = loadCertificate().holderDocument
+  }
+  catch (error) {
+    console.error(`[nfse certificado] ${(error as Error).message}`)
+    throw createError({ statusCode: 503, message: 'Certificado fiscal inválido ou ilegível. Verifique a configuração do servidor.' })
+  }
+
+  if (!certificateMatchesCnpj(holder, companyCnpj))
+    throw createError({ statusCode: 422, message: 'O certificado A1 configurado não pertence ao CNPJ desta empresa.' })
 }
 
 /** Zera o cache (ex.: após troca de certificado). */

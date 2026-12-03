@@ -18,7 +18,7 @@
     "build:icons": "tsx plugins/iconify/build-icons.ts",
     "postinstall": "nuxt prepare && npm run build:icons",
     "generate": "nuxt generate",
-    "test": "tsx tests/validators.test.ts && tsx tests/dateFilter.test.ts && tsx tests/financeLedger.test.ts && tsx tests/migrations.test.ts && tsx tests/coreSaleMapping.test.ts && tsx tests/coreSyncSchedule.test.ts"
+    "test": "tsx tests/validators.test.ts && tsx tests/dateFilter.test.ts && tsx tests/financeLedger.test.ts && tsx tests/migrations.test.ts && tsx tests/coreSaleMapping.test.ts && tsx tests/coreSyncSchedule.test.ts && tsx tests/serverSecurity.test.ts && tsx tests/securityMigration.test.ts && tsx tests/money.test.ts"
   },
   "dependencies": {
     "@floating-ui/dom": "1.6.8",
@@ -112,11 +112,6 @@
       "seroval": "^1.6.2",
       "shell-quote": "^1.11.0",
       "cross-spawn@7": "^7.1.0"
-    },
-    "auditConfig": {
-      "ignoreCves": [
-        "CVE-2026-14257"
-      ]
     }
   }
 }

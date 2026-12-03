@@ -1,5 +1,5 @@
 import { getNfseConfig } from '../../utils/nfse/config'
-import { isCertificateConfigured } from '../../utils/nfse/certificate'
+import { assertCertificateForCompany, isCertificateConfigured } from '../../utils/nfse/certificate'
 import type { ConsultarNfsePayload, EmitirNfseResult } from '../../utils/nfse/types'
 import { consultarPorRps } from '../../utils/nfse/ginfes/client'
 import { consultarRequestSchema, parseBody } from '../../utils/nfse/schemas'
@@ -20,6 +20,8 @@ export default defineEventHandler(async (event): Promise<EmitirNfseResult> => {
     throw createError({ statusCode: 503, message: 'Consulta pela NFS-e Nacional ainda não habilitada.' })
   if (!company.cnpj)
     throw createError({ statusCode: 422, message: 'CNPJ da empresa não configurado.' })
+
+  assertCertificateForCompany(company.cnpj)
 
   const payload: ConsultarNfsePayload = {
     prestador: {

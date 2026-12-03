@@ -3,7 +3,8 @@ import { PORTAL_MEMUDE_COMPANY_ID } from '../../../utils/core-integration'
 import { requireCompanyRole } from '../../../utils/security'
 
 export default defineEventHandler(async event => {
-  const { client } = await requireCompanyRole(event, PORTAL_MEMUDE_COMPANY_ID, ['super_admin', 'admin'])
+  // Mesmo perfil que o front libera para /integracao-core.
+  const { client } = await requireCompanyRole(event, PORTAL_MEMUDE_COMPANY_ID, ['super_admin'])
   const integrationClient = client as unknown as SupabaseClient
 
   const { data, error } = await integrationClient

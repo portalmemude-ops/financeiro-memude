@@ -1,4 +1,4 @@
-import { requireAuthenticatedUser } from '../../../utils/security'
+import { logServerError, requireAuthenticatedUser } from '../../../utils/security'
 import { driveRequest, encryptSecret, findOrCreateDriveFolder, googleConfig, sha256 } from '../../../utils/storage'
 import { serviceRoleClient } from '../../../utils/service-client'
 
@@ -37,8 +37,11 @@ export default defineEventHandler(async event => {
     })
 
     const token = await tokenResponse.json() as { access_token?: string; refresh_token?: string; scope?: string; error_description?: string }
-    if (!tokenResponse.ok || !token.access_token || !token.refresh_token)
-      throw new Error(token.error_description || 'O Google não forneceu uma credencial offline.')
+    if (!tokenResponse.ok || !token.access_token || !token.refresh_token) {
+      logServerError('google drive', token.error_description || `token HTTP ${tokenResponse.status}`)
+
+      return fail('O Google não forneceu uma credencial offline. Tente conectar novamente.')
+    }
 
     const aboutResponse = await driveRequest<{ user: { emailAddress: string } }>(
       token.access_token,
@@ -66,6 +69,9 @@ export default defineEventHandler(async event => {
     return sendRedirect(event, '/configuracoes?tab=storage&storage=connected')
   }
   catch (error) {
-    return fail(error instanceof Error ? error.message : 'Não foi possível concluir a conexão.')
+    // O detalhe (erro do Google ou do banco) fica só no log do servidor.
+    logServerError('google drive', error)
+
+    return fail('Não foi possível concluir a conexão com o Google Drive. Tente novamente.')
   }
 })

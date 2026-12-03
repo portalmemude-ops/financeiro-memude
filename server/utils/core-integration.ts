@@ -5,6 +5,7 @@ import { type SupabaseClient, createClient } from '@supabase/supabase-js'
 import { coreCommissionStatus, coreSaleBuyer } from '../../utils/coreSaleMapping'
 import { type IncrementalCursor, incrementalSince, nextIncrementalCursor } from '../../utils/coreSyncSchedule'
 import { requireCompanyRole } from './security'
+import { safeEqual } from './hardening'
 import { serviceRoleClient } from './service-client'
 
 export const PORTAL_MEMUDE_COMPANY_ID = '5f82f8ea-a7dd-4e8f-b3a4-6b418740d0c6'
@@ -441,13 +442,18 @@ export async function syncCore(event?: H3Event, options: SyncCoreOptions = {}) {
   }
 }
 
+/**
+ * Sincronização manual: segredo estático (chamada servidor a servidor) ou
+ * super_admin do Portal MeMude, o mesmo perfil que o front libera para a tela
+ * /integracao-core (middleware/route-guard.global.ts).
+ */
 export async function authorizeCoreSync(event: H3Event) {
   const config = useRuntimeConfig(event)
   const supplied = getHeader(event, 'x-integration-secret') || getHeader(event, 'authorization')?.replace(/^Bearer\s+/i, '')
-  if (config.integrationSyncSecret && supplied === config.integrationSyncSecret)
+  if (config.integrationSyncSecret && safeEqual(supplied, config.integrationSyncSecret))
     return
 
-  await requireCompanyRole(event, PORTAL_MEMUDE_COMPANY_ID, ['super_admin', 'admin'])
+  await requireCompanyRole(event, PORTAL_MEMUDE_COMPANY_ID, ['super_admin'])
 }
 
 export function verifyCoreWebhook(event: H3Event, rawBody: string) {

@@ -52,7 +52,9 @@ export const consultarRequestSchema = z.object({
 export const cancelarRequestSchema = z.object({
   companyId: z.uuid(),
   invoiceId: z.uuid(),
-  numeroNfse: limitedText(30),
+
+  // Ignorado pelo servidor: o número cancelado é o gravado na nota (invoiceId).
+  numeroNfse: limitedText(30).optional(),
   codigoMunicipio: z.string().regex(/^\d{7}$/).optional(),
   codigoCancelamento: z.enum(['1', '2', '3', '4']).default('1'),
   motivo: limitedText(500),

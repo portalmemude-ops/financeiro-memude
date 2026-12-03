@@ -32,6 +32,10 @@ export default defineNuxtConfig({
     coreApiSecret: process.env.CORE_API_SECRET,
     coreWebhookSecret: process.env.CORE_WEBHOOK_SECRET,
     integrationSyncSecret: process.env.INTEGRATION_SYNC_SECRET,
+
+    // Endereço público fixo (convites, OAuth do Google, checagem de origem).
+    // Nunca derivado do Host da requisição. Sobrescreva com NUXT_APP_URL.
+    appUrl: process.env.NUXT_APP_URL || 'https://financas.memudecore.com.br',
     public: {
       coreAppUrl: process.env.NUXT_PUBLIC_CORE_APP_URL || 'https://core.memudecore.com.br',
     },

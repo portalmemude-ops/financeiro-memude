@@ -2,9 +2,17 @@ services:
   app:
     image: ghcr.io/portalmemude-ops/financeiro-memude:latest
     pull_policy: always
+    # Porta mantida como antes: o roteamento atual da Hostinger depende dela.
+    # Fechar a porta (expose / 127.0.0.1) fica para depois de confirmar no VPS
+    # que o tráfego chega só pelo proxy.
     ports:
       - "3000"
     init: true
+    cap_drop:
+      - ALL
+    # Limites folgados: protegem o VPS se algo sair do controle.
+    mem_limit: 1g
+    cpus: 1.0
     labels:
       - traefik.enable=true
       - traefik.http.routers.${COMPOSE_PROJECT_NAME:-memude-financeiro}.rule=Host(`financas.memudecore.com.br`)
@@ -17,10 +25,11 @@ services:
       PORT: "3000"
       NITRO_PORT: "3000"
       TZ: "America/Fortaleza"
-      NUXT_PUBLIC_SUPABASE_URL: "${NUXT_PUBLIC_SUPABASE_URL:?Defina NUXT_PUBLIC_SUPABASE_URL no Dokploy}"
-      NUXT_PUBLIC_SUPABASE_KEY: "${NUXT_PUBLIC_SUPABASE_KEY:?Defina NUXT_PUBLIC_SUPABASE_KEY no Dokploy}"
-      NUXT_SUPABASE_SECRET_KEY: "${NUXT_SUPABASE_SECRET_KEY:?Defina NUXT_SUPABASE_SECRET_KEY no Dokploy}"
+      NUXT_PUBLIC_SUPABASE_URL: "${NUXT_PUBLIC_SUPABASE_URL:?Defina NUXT_PUBLIC_SUPABASE_URL no projeto da Hostinger}"
+      NUXT_PUBLIC_SUPABASE_KEY: "${NUXT_PUBLIC_SUPABASE_KEY:?Defina NUXT_PUBLIC_SUPABASE_KEY no projeto da Hostinger}"
+      NUXT_SUPABASE_SECRET_KEY: "${NUXT_SUPABASE_SECRET_KEY:?Defina NUXT_SUPABASE_SECRET_KEY no projeto da Hostinger}"
       NUXT_PUBLIC_CORE_APP_URL: "https://core.memudecore.com.br"
+      NUXT_APP_URL: "https://financas.memudecore.com.br"
       NFSE_ENABLED: "0"
       NFSE_AMBIENTE: "homologacao"
     security_opt:
