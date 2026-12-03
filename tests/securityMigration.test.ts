@@ -22,6 +22,8 @@ assert.match(sql, /members_role_guard_(insert|update|delete)/, 'papel super_admi
 assert.match(sql, /payables_cash_status_consistency/, 'status de contas a pagar coerente')
 assert.match(sql, /alter function public\.settle_payable\([^)]*\) set timezone = 'America\/Fortaleza'/, 'baixa no dia de Fortaleza')
 assert.match(sql, /create trigger transactions_fill_account/, 'caixa herda a conta do título')
+assert.match(sql, /create or replace function private\.mfa_satisfied\(\)/, 'duas etapas valendo no banco')
+assert.match(sql, /as restrictive for all to authenticated using \(private\.mfa_satisfied\(\)\)/, 'tabelas exigem o código de quem ativou')
 assert.doesNotMatch(sql, /\bdelete from public\.(payables|receivables|transactions|settlements|sales)\b/i, 'migração não apaga lançamentos')
 assert.doesNotMatch(sql, /\bupdate public\.(payables|receivables|transactions|settlements)\b/i, 'migração de regras não altera lançamentos')
 

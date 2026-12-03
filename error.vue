@@ -1,108 +1,91 @@
 <script setup lang="ts">
 import type { NuxtError } from 'nuxt/app'
-import { useTheme } from 'vuetify'
-import misc404 from '@images/pages/404.png'
-import miscMaskDark from '@images/pages/misc-mask-dark.png'
-import miscMaskLight from '@images/pages/misc-mask-light.png'
-import tree from '@images/pages/tree.png'
+import logoUrl from '@images/memude-logotipo.svg?url'
 
-defineOptions({
-  inheritAttrs: false,
+defineOptions({ inheritAttrs: false })
+
+const props = defineProps<{ error: NuxtError }>()
+
+const is404 = computed(() => props.error?.statusCode === 404 || props.error?.message?.includes('404'))
+
+// Detalhe técnico só em desenvolvimento; em produção a mensagem é genérica.
+const content = computed(() => {
+  if (is404.value)
+    return { title: 'Página não encontrada', description: 'O endereço não existe ou mudou de lugar.' }
+  if (import.meta.dev)
+    return { title: props.error?.statusMessage || 'Erro', description: props.error?.message }
+
+  return { title: 'Não foi possível abrir esta página', description: 'Tente de novo em instantes. Se continuar, avise o administrador.' }
 })
 
-const props = defineProps<{
-  error: NuxtError
-}>()
-
-const vuetifyTheme = useTheme()
-
-const authThemeMask = computed(() => {
-  return vuetifyTheme.global.name.value === 'light'
-    ? miscMaskLight
-    : miscMaskDark
-})
-
-const isDev = process.dev
-
-const errToShow = computed(() => {
-  const is404 = props.error?.statusCode === 404 || props.error.message?.includes('404')
-
-  if (is404) {
-    return {
-      title: 'Página não encontrada',
-      description: 'Não encontramos a página que você procura.',
-    }
-  }
-
-  else if (isDev) {
-    return {
-      title: props.error?.statusMessage,
-      description: props.error.message,
-    }
-  }
-
-  return {
-    title: 'Ops! Algo deu errado.',
-    description: 'Estamos trabalhando para resolver o mais rápido possível.',
-  }
-})
-
-const handleError = () => clearError({ redirect: '/' })
+const goHome = () => clearError({ redirect: '/' })
 </script>
 
 <template>
   <NuxtLayout name="blank">
-    <div class="misc-wrapper">
-      <ErrorHeader
-        :status-code="props.error.statusCode"
-        :title="errToShow.title"
-        :description="errToShow.description"
-      />
-
-      <!-- eslint-disable vue/no-v-html -->
-      <div
-        v-if="isDev"
-        style="max-inline-size: 80dvw; overflow-x: scroll;"
-        v-html="error.stack"
-      />
-      <!-- eslint-enable -->
-
-      <!-- 👉 Image -->
-      <div class="misc-avatar w-100 text-center">
-        <VImg
-          :src="misc404"
-          alt="Coming Soon"
-          :max-width="800"
-          class="mx-auto"
-        />
-        <VBtn
-          class="mt-10"
-          @click="handleError"
-        >
-          Voltar ao início
-        </VBtn>
-      </div>
-
-      <!-- 👉 Footer -->
-      <VImg
-        :src="tree"
-        class="misc-footer-tree d-none d-md-block"
-      />
-
-      <VImg
-        :src="authThemeMask"
-        class="misc-footer-img d-none d-md-block"
-      />
-    </div>
+    <main class="error-page">
+      <img
+        :src="logoUrl"
+        alt="MeMude"
+        class="error-page__logo"
+      >
+      <p class="error-page__code">
+        {{ props.error?.statusCode || 'Erro' }}
+      </p>
+      <h1 class="error-page__title">
+        {{ content.title }}
+      </h1>
+      <p class="error-page__text">
+        {{ content.description }}
+      </p>
+      <VBtn
+        color="secondary"
+        size="large"
+        @click="goHome"
+      >
+        Voltar ao início
+      </VBtn>
+    </main>
   </NuxtLayout>
 </template>
 
-<style lang="scss">
-@use "@core/scss/template/pages/misc.scss";
+<style lang="scss" scoped>
+.error-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(var(--v-theme-background));
+  gap: 8px;
+  min-block-size: 100dvh;
+  text-align: center;
+}
 
-.misc-footer-tree {
-  inline-size: 15.625rem;
-  inset-block-end: 3.5rem;
-  inset-inline-start: 0.375rem;
+.error-page__logo {
+  block-size: 40px;
+  margin-block-end: 24px;
+}
+
+.error-page__code {
+  margin: 0;
+  color: rgb(var(--v-theme-secondary));
+  font-size: clamp(3rem, 8vw, 5rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.error-page__title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.error-page__text {
+  margin: 0 0 16px;
+  color: rgb(var(--v-theme-muted-foreground));
+  max-inline-size: 28rem;
 }
 </style>

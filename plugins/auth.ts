@@ -13,6 +13,11 @@ export default defineNuxtPlugin(async () => {
   const audit = useAuditStore()
 
   async function hydrate() {
+    // Quem ativou a verificação em duas etapas só carrega dados depois do
+    // código: até lá o banco nega a leitura e a tela de login pede o código.
+    if (await pendingMfaFactor().catch(() => null))
+      return
+
     app.setHydrationState(true)
     try {
       const data = await loadAppData()

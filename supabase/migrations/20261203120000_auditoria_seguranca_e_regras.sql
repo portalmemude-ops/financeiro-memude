@@ -18,6 +18,7 @@
 --     22h não cai mais no dia seguinte.
 --  8. Lançamento de caixa sem conta herda a conta do título (Conta MeMude).
 --  9. Permissões padrão mais fechadas (sem TRUNCATE para anon/authenticated).
+-- 10. Quem ativar a verificação em duas etapas só acessa os dados com o código.
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
@@ -323,3 +324,52 @@ revoke execute on function public.sync_transaction_in_result() from public, anon
 revoke execute on function public.sync_in_result_from_chart_account() from public, anon, authenticated;
 grant execute on function public.register_account_transfer(uuid, text, text, numeric, date, text) to authenticated;
 grant execute on function public.delete_account_transfer(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 10. Verificação em duas etapas (opcional) valendo também no banco
+--
+-- Quem NÃO ativou continua como sempre (só senha). Quem ativou só lê ou grava
+-- depois de digitar o código (sessão aal2): sem isso, a senha sozinha ainda
+-- abriria os dados pela API, contornando a tela.
+-- ---------------------------------------------------------------------------
+create or replace function private.mfa_satisfied()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((select auth.jwt() ->> 'aal'), 'aal1') = 'aal2'
+      or not exists (
+        select 1 from auth.mfa_factors f
+         where f.user_id = (select auth.uid())
+           and f.status = 'verified'
+      );
+$$;
+
+revoke all on function private.mfa_satisfied() from public, anon;
+grant execute on function private.mfa_satisfied() to authenticated;
+
+do $$
+declare t record;
+begin
+  for t in
+    select c.relname
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public'
+       and c.relkind = 'r'
+       and c.relrowsecurity
+  loop
+    execute format('drop policy if exists %I on public.%I', t.relname || '_mfa', t.relname);
+    execute format(
+      'create policy %I on public.%I as restrictive for all to authenticated using (private.mfa_satisfied()) with check (private.mfa_satisfied())',
+      t.relname || '_mfa', t.relname
+    );
+  end loop;
+end $$;
+
+drop policy if exists financial_attachments_mfa on storage.objects;
+create policy financial_attachments_mfa on storage.objects as restrictive for all to authenticated
+  using (bucket_id <> 'financial-attachments' or private.mfa_satisfied())
+  with check (bucket_id <> 'financial-attachments' or private.mfa_satisfied());

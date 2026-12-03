@@ -1,28 +1,36 @@
 <script setup lang="ts">
-import { useTheme } from 'vuetify'
+import logoUrl from '@images/memude-logotipo.svg?url'
 import { useAuthStore } from '@/stores/auth'
-import brand from '@images/brand-full.svg?raw'
-import authV1MaskDark from '@images/pages/auth-v1-mask-dark.png'
-import authV1MaskLight from '@images/pages/auth-v1-mask-light.png'
-import authV1Tree2 from '@images/pages/auth-v1-tree-2.png'
-import authV1Tree from '@images/pages/auth-v1-tree.png'
+
+// Entrada no padrão do MeMude Connect. Depois da senha, quem ativou a
+// verificação em duas etapas digita o código do aplicativo autenticador.
+// As chamadas de login do Supabase são as mesmas de antes.
+
+definePageMeta({ layout: 'blank' })
+useHead({ title: 'Entrar' })
 
 const auth = useAuthStore()
 
-const form = ref({
-  email: '',
-  password: '',
-})
-
+const form = ref({ email: '', password: '' })
 const error = ref<string | null>(null)
 const loading = ref(false)
+const isPasswordVisible = ref(false)
+
+const mfaFactorId = ref<string | null>(null)
+const mfaCode = ref('')
+
+async function enterApp() {
+  await navigateTo('/dashboard', { external: true })
+}
 
 async function onSubmit() {
   error.value = null
   loading.value = true
   try {
     await auth.login(form.value.email, form.value.password)
-    await navigateTo('/dashboard', { external: true })
+    mfaFactorId.value = await pendingMfaFactor()
+    if (!mfaFactorId.value)
+      await enterApp()
   }
   catch (e) {
     error.value = (e as Error).message === 'Invalid login credentials'
@@ -34,150 +42,220 @@ async function onSubmit() {
   }
 }
 
-const vuetifyTheme = useTheme()
+async function onVerify() {
+  if (!mfaFactorId.value)
+    return
+  error.value = null
+  loading.value = true
+  try {
+    await verifyTotp(mfaFactorId.value, mfaCode.value)
+    await enterApp()
+  }
+  catch (e) {
+    error.value = (e as Error).message
+    mfaCode.value = ''
+  }
+  finally {
+    loading.value = false
+  }
+}
 
-const authThemeMask = computed(() => {
-  return vuetifyTheme.global.name.value === 'light'
-    ? authV1MaskLight
-    : authV1MaskDark
+// Chegou aqui já com senha conferida (ex.: recarregou a página na etapa do código).
+onMounted(async () => {
+  if (useSupabaseUser().value)
+    mfaFactorId.value = await pendingMfaFactor().catch(() => null)
 })
-
-const isPasswordVisible = ref(false)
-
-definePageMeta({ layout: 'blank' })
 </script>
 
 <template>
-  <!-- eslint-disable vue/no-v-html -->
-
-  <div class="auth-wrapper d-flex align-center justify-center pa-4">
+  <main class="auth-page">
     <VCard
-      class="auth-card pa-4 pt-7"
-      max-width="448"
+      class="auth-card"
+      max-width="420"
     >
-      <VCardItem class="justify-center">
-        <NuxtLink
-          to="/"
-          class="d-flex align-center gap-3"
+      <div class="auth-card__brand">
+        <img
+          :src="logoUrl"
+          alt="MeMude"
+          class="auth-card__logo"
         >
-          <!-- eslint-disable vue/no-v-html -->
-          <div
-            class="d-flex auth-brand"
-            v-html="brand"
-          />
-        </NuxtLink>
-      </VCardItem>
+        <span
+          class="auth-card__divider"
+          aria-hidden="true"
+        />
+        <span class="auth-card__label">Financeiro</span>
+      </div>
 
-      <VCardText class="pt-2">
-        <h4 class="text-h4 mb-1">
-          Bem-vindo ao MeMude Financeiro! 👋
-        </h4>
-        <p class="mb-0">
-          Acesse sua conta para gerenciar as finanças do Portal MeMude
+      <template v-if="!mfaFactorId">
+        <h1 class="auth-card__title">
+          Entrar
+        </h1>
+        <p class="auth-card__subtitle">
+          Acesse a gestão financeira do Portal MeMude.
         </p>
-      </VCardText>
 
-      <VCardText>
         <VForm @submit.prevent="onSubmit">
-          <VRow>
-            <VCol
-              v-if="error"
-              cols="12"
-              class="pb-0"
-            >
-              <VAlert
-                type="error"
-                variant="tonal"
-                density="compact"
-                :text="error"
-              />
-            </VCol>
-            <!-- email -->
-            <VCol cols="12">
-              <VTextField
-                :id="useId()"
-                v-model="form.email"
-                label="E-mail"
-                type="email"
-                placeholder="portalmemude@gmail.com"
-              />
-            </VCol>
-
-            <!-- senha -->
-            <VCol cols="12">
-              <VTextField
-                :id="useId()"
-                v-model="form.password"
-                label="Senha"
-                placeholder="············"
-                :type="isPasswordVisible ? 'text' : 'password'"
-                autocomplete="current-password"
-                :append-inner-icon="isPasswordVisible ? 'ri-eye-off-line' : 'ri-eye-line'"
-                @click:append-inner="isPasswordVisible = !isPasswordVisible"
-              />
-
-              <!-- não há recuperação de senha self-service: o admin redefine -->
-              <p class="text-body-2 text-medium-emphasis my-6">
-                Esqueceu a senha? Fale com o administrador.
-              </p>
-
-              <!-- botão entrar -->
-              <VBtn
-                block
-                type="submit"
-                :loading="loading"
-              >
-                Entrar
-              </VBtn>
-            </VCol>
-
-            <!-- criar conta -->
-            <VCol
-              cols="12"
-              class="text-center text-base"
-            >
-              <span>Precisa de acesso?</span>
-              <NuxtLink
-                class="text-primary ms-2"
-                to="/register"
-              >
-                Entenda como receber um convite
-              </NuxtLink>
-            </VCol>
-          </VRow>
+          <VAlert
+            v-if="error"
+            type="error"
+            density="compact"
+            class="mb-4"
+            :text="error"
+          />
+          <VTextField
+            v-model="form.email"
+            label="E-mail"
+            type="email"
+            autocomplete="username"
+            placeholder="nome@empresa.com.br"
+            class="mb-4"
+          />
+          <VTextField
+            v-model="form.password"
+            label="Senha"
+            :type="isPasswordVisible ? 'text' : 'password'"
+            autocomplete="current-password"
+            :append-inner-icon="isPasswordVisible ? 'lucide-eye-off' : 'lucide-eye'"
+            @click:append-inner="isPasswordVisible = !isPasswordVisible"
+          />
+          <p class="auth-card__hint">
+            Esqueceu a senha? Fale com o administrador.
+          </p>
+          <VBtn
+            block
+            size="large"
+            color="secondary"
+            type="submit"
+            :loading="loading"
+          >
+            Entrar
+          </VBtn>
         </VForm>
-      </VCardText>
+
+        <p class="auth-card__footer">
+          Precisa de acesso?
+          <NuxtLink to="/register">
+            Entenda como receber um convite
+          </NuxtLink>
+        </p>
+      </template>
+
+      <template v-else>
+        <h1 class="auth-card__title">
+          Código de verificação
+        </h1>
+        <p class="auth-card__subtitle">
+          Abra o aplicativo autenticador no celular e digite o código de 6 dígitos do MeMude Financeiro.
+        </p>
+        <VForm @submit.prevent="onVerify">
+          <VAlert
+            v-if="error"
+            type="error"
+            density="compact"
+            class="mb-4"
+            :text="error"
+          />
+          <VTextField
+            v-model="mfaCode"
+            label="Código"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="7"
+            autofocus
+            class="mb-6"
+          />
+          <VBtn
+            block
+            size="large"
+            color="secondary"
+            type="submit"
+            :loading="loading"
+            :disabled="mfaCode.replace(/\D/g, '').length !== 6"
+          >
+            Confirmar
+          </VBtn>
+        </VForm>
+        <p class="auth-card__footer">
+          Sem acesso ao celular?
+          <a
+            href="#"
+            @click.prevent="auth.logout()"
+          >Sair e falar com o administrador</a>
+        </p>
+      </template>
     </VCard>
-
-    <VImg
-      class="auth-footer-start-tree d-none d-md-block"
-      :src="authV1Tree"
-      :width="250"
-    />
-
-    <VImg
-      :src="authV1Tree2"
-      class="auth-footer-end-tree d-none d-md-block"
-      :width="350"
-    />
-
-    <!-- bg img -->
-    <VImg
-      class="auth-footer-mask d-none d-md-block"
-      :src="authThemeMask"
-    />
-  </div>
+  </main>
 </template>
 
-<style lang="scss">
-@use "@core/scss/template/pages/page-auth";
+<style lang="scss" scoped>
+.auth-page {
+  display: grid;
+  min-block-size: 100dvh;
+  padding: 16px;
+  background: rgb(var(--v-theme-background));
+  place-items: center;
+}
 
-.auth-brand {
-  inline-size: min(100%, 310px);
+.auth-card {
+  padding: 32px 28px;
+  border-radius: 22px !important;
+  inline-size: 100%;
+}
 
-  svg {
-    display: block;
-    inline-size: 100%;
+.auth-card__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block-end: 28px;
+}
+
+.auth-card__logo {
+  display: block;
+  block-size: 36px;
+}
+
+.auth-card__divider {
+  background: rgb(var(--v-theme-divider));
+  block-size: 22px;
+  inline-size: 1px;
+}
+
+.auth-card__label {
+  color: rgb(var(--v-theme-primary));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.auth-card__title {
+  margin: 0;
+  font-size: 1.875rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.auth-card__subtitle {
+  margin: 8px 0 24px;
+  color: rgb(var(--v-theme-muted-foreground));
+}
+
+.auth-card__hint {
+  margin: 12px 0 20px;
+  color: rgb(var(--v-theme-muted-foreground));
+  font-size: 0.8125rem;
+}
+
+.auth-card__footer {
+  margin: 20px 0 0;
+  color: rgb(var(--v-theme-muted-foreground));
+  font-size: 0.875rem;
+  text-align: center;
+
+  a {
+    color: rgb(var(--v-theme-primary));
+    font-weight: 600;
   }
 }
 </style>
