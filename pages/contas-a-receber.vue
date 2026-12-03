@@ -84,18 +84,16 @@ const externalInvoice = ref<ExternalInvoiceInput>(newExternalInvoice())
 const invoiceFileRef = ref<{ upload: (entityId?: string) => Promise<string | undefined>; hasPendingFile: () => boolean } | null>(null)
 const saving = ref(false)
 const actionLoading = ref(false)
-const snackbar = ref(false)
-const snackbarText = ref('')
-const snackbarColor = ref<'success' | 'error'>('success')
+const notify = useNotify()
 
 const receiptMethodItems = Object.entries(receiptMethodLabels).map(([value, title]) => ({ title, value }))
 
 function newReceipt(amount = 0): ReceiptInput {
   return {
     amount,
-    receivedAt: new Date().toISOString().slice(0, 16),
+    receivedAt: localDateTimeInput(),
     method: 'pix',
-    account: '',
+    account: 'Conta MeMude',
     proofUrl: '',
     notes: '',
     requestId: crypto.randomUUID(),
@@ -105,16 +103,14 @@ function newReceipt(amount = 0): ReceiptInput {
 function newExternalInvoice(): ExternalInvoiceInput {
   return {
     number: '',
-    issuedAt: new Date().toISOString().slice(0, 10),
+    issuedAt: todayISO(),
     documentUrl: '',
     environment: 'producao',
   }
 }
 
 function showMessage(text: string, color: 'success' | 'error' = 'success') {
-  snackbarText.value = text
-  snackbarColor.value = color
-  snackbar.value = true
+  notify.show(text, color)
 }
 
 function openNew() {
@@ -145,7 +141,7 @@ function openEdit(r: Receivable) {
 
   externalInvoice.value = {
     number: invoice?.invoiceNumber ?? '',
-    issuedAt: invoice?.issuedAt?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+    issuedAt: invoice?.issuedAt?.slice(0, 10) ?? todayISO(),
     documentUrl: invoice?.pdfUrl,
     environment: invoice?.environment ?? 'producao',
   }
@@ -176,7 +172,7 @@ async function save() {
   try {
     if (initialSituation.value === 'received') {
       initialReceipt.value.amount = Number(editing.value.amount ?? 0)
-      initialReceipt.value.receivedAt = new Date(initialReceipt.value.receivedAt).toISOString()
+      initialReceipt.value.receivedAt = localInputToISO(initialReceipt.value.receivedAt)
     }
 
     const isManualInvoice = editing.value.invoiceRule === 'manual'
@@ -240,9 +236,9 @@ const recvRequestId = ref('')
 function openReceive(r: Receivable) {
   recvTarget.value = r
   recvAmount.value = receivableOutstanding(r)
-  recvDate.value = new Date().toISOString().slice(0, 16)
+  recvDate.value = localDateTimeInput()
   recvMethod.value = 'pix'
-  recvAccount.value = ''
+  recvAccount.value = r.account || 'Conta MeMude'
   recvNotes.value = ''
   recvRequestId.value = crypto.randomUUID()
   recvProof.value = ''
@@ -256,7 +252,7 @@ async function doReceive() {
   try {
     await finance.receiveReceivable(recvTarget.value.id, {
       amount: recvAmount.value,
-      receivedAt: new Date(recvDate.value).toISOString(),
+      receivedAt: localInputToISO(recvDate.value),
       method: recvMethod.value,
       account: recvAccount.value || undefined,
       proofUrl: recvProof.value || undefined,
@@ -1126,13 +1122,5 @@ async function doReverse() {
       confirm-color="error"
       @confirm="doDelete"
     />
-
-    <VSnackbar
-      v-model="snackbar"
-      :color="snackbarColor"
-      timeout="5000"
-    >
-      {{ snackbarText }}
-    </VSnackbar>
   </div>
 </template>

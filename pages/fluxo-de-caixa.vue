@@ -21,21 +21,22 @@ const horizonItems = [
 ]
 
 const upcoming = computed(() => {
-  const within = (iso: string) => daysUntil(iso) >= 0 && daysUntil(iso) <= horizon.value
+  // Vencidos entram também (dinheiro que ainda vai entrar ou sair), como na projeção.
+  const within = (iso: string) => daysUntil(iso) <= horizon.value
 
   const ins = finance.companyReceivables
     .filter(r => isReceivablePending(r) && within(r.dueDate))
-    .map(r => ({ kind: 'income' as const, date: r.dueDate, description: r.description, party: r.clientName ?? '—', amount: receivableOutstanding(r) }))
+    .map(r => ({ kind: 'income' as const, overdue: daysUntil(r.dueDate) < 0, date: r.dueDate, description: r.description, party: r.clientName ?? '—', amount: receivableOutstanding(r) }))
 
   const outs = finance.companyPayables
-    .filter(p => ['open', 'overdue'].includes(p.status) && within(p.dueDate))
-    .map(p => ({ kind: 'expense' as const, date: p.dueDate, description: p.description, party: p.supplierId ? finance.supplierName(p.supplierId) : finance.employeeName(p.employeeId), amount: p.amount }))
+    .filter(p => isPayablePending(p) && within(p.dueDate))
+    .map(p => ({ kind: 'expense' as const, overdue: daysUntil(p.dueDate) < 0, date: p.dueDate, description: p.description, party: p.supplierId ? finance.supplierName(p.supplierId) : finance.employeeName(p.employeeId), amount: payableOutstanding(p) }))
 
   return [...ins, ...outs].sort((a, b) => a.date.localeCompare(b.date))
 })
 
-const totalIn = computed(() => upcoming.value.filter(u => u.kind === 'income').reduce((s, u) => s + u.amount, 0))
-const totalOut = computed(() => upcoming.value.filter(u => u.kind === 'expense').reduce((s, u) => s + u.amount, 0))
+const totalIn = computed(() => sumMoney(upcoming.value.filter(u => u.kind === 'income').map(u => u.amount)))
+const totalOut = computed(() => sumMoney(upcoming.value.filter(u => u.kind === 'expense').map(u => u.amount)))
 
 const headers = [
   { title: 'Data', key: 'date' },
@@ -191,7 +192,16 @@ const negativeProjection = computed(() => m.projection.value.find(p => p.project
         class="text-no-wrap"
       >
         <template #item.date="{ item }">
-          {{ formatDate(item.date) }}
+          <span class="text-no-wrap">{{ formatDate(item.date) }}</span>
+          <VChip
+            v-if="item.overdue"
+            size="x-small"
+            color="error"
+            variant="tonal"
+            class="ms-2"
+          >
+            Vencido
+          </VChip>
         </template>
         <template #item.kind="{ item }">
           <VChip

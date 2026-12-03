@@ -1,7 +1,9 @@
-import type { Receivable, Transaction } from '@/types/finance'
+import { remainingMoney } from './money'
+import { todayISO } from './format'
+import type { Payable, Receivable, Transaction } from '@/types/finance'
 
 export function receivableOutstanding(receivable: Pick<Receivable, 'amount' | 'receivedAmount'>): number {
-  return Math.max(0, Number(receivable.amount) - Number(receivable.receivedAmount ?? 0))
+  return remainingMoney(receivable.amount, receivable.receivedAmount)
 }
 
 export function isReceivablePending(receivable: Pick<Receivable, 'status'>): boolean {
@@ -43,4 +45,22 @@ export function transactionExpense(transaction: Pick<Transaction, 'type' | 'amou
     return 0
 
   return Number(transaction.amount) * (transaction.isReversal ? -1 : 1)
+}
+
+/** Quanto ainda falta pagar de uma conta (nunca negativo, em centavos exatos). */
+export function payableOutstanding(payable: Pick<Payable, 'amount' | 'paidAmount'>): number {
+  return remainingMoney(payable.amount, payable.paidAmount)
+}
+
+/** Conta a pagar que ainda exige dinheiro: em aberto, vencida ou paga em parte. */
+export function isPayablePending(payable: Pick<Payable, 'status'>): boolean {
+  return ['open', 'partial', 'overdue'].includes(payable.status)
+}
+
+/**
+ * Vencida = ainda pendente e com vencimento antes de hoje. Vale também para
+ * conta paga em parte, que antes nunca aparecia como vencida.
+ */
+export function isPastDue(item: { status: string; dueDate: string }, today = todayISO()): boolean {
+  return ['open', 'partial', 'overdue'].includes(item.status) && item.dueDate.slice(0, 10) < today
 }

@@ -3,6 +3,7 @@ import { useFinanceStore } from '@/stores/finance'
 import { useAppStore } from '@/stores/app'
 import { inMonth } from '@/utils/dateFilter'
 import type { Payable } from '@/types/finance'
+import type { SettleConfirm } from '@/components/SettleDialog.vue'
 
 const finance = useFinanceStore()
 const app = useAppStore()
@@ -19,19 +20,25 @@ const dueDates = computed(() => finance.companyPayables.map(p => p.dueDate))
 const filtered = computed(() => finance.companyPayables.filter(p => {
   const text = `${p.description} ${finance.supplierName(p.supplierId)} ${finance.employeeName(p.employeeId)}`.toLowerCase()
   const okSearch = !search.value || text.includes(search.value.toLowerCase())
-  const okStatus = statusFilter.value === 'all' || p.status === statusFilter.value
+
+  const okStatus = statusFilter.value === 'all'
+    || (statusFilter.value === 'overdue' ? isPastDue(p) : p.status === statusFilter.value)
+
   const okCC = !costCenterFilter.value || p.costCenterId === costCenterFilter.value
   const okMonth = inMonth(p.dueDate, monthFilter.value)
 
   return okSearch && okStatus && okCC && okMonth
 }).sort((a, b) => a.dueDate.localeCompare(b.dueDate)))
 
-const open = computed(() => finance.companyPayables.filter(p => p.status === 'open'))
-const overdue = computed(() => finance.companyPayables.filter(p => p.status === 'overdue'))
+// Em aberto = pendente e ainda no prazo; vencida = pendente com prazo passado
+// (inclui conta paga em parte). Os totais somam o que ainda falta pagar.
+const open = computed(() => finance.companyPayables.filter(p => isPayablePending(p) && !isPastDue(p)))
+const overdue = computed(() => finance.companyPayables.filter(p => isPastDue(p)))
 
 // "Total cadastrado" desconsidera cancelados (não representam obrigação real)
 const registered = computed(() => finance.companyPayables.filter(p => p.status !== 'cancelled'))
-const sum = (arr: Payable[]) => arr.reduce((s, p) => s + p.amount, 0)
+const sum = (arr: Payable[]) => sumMoney(arr.map(p => p.amount))
+const sumOpen = (arr: Payable[]) => sumMoney(arr.map(payableOutstanding))
 
 const paidThisMonth = computed(() => {
   const ms = new Date()
@@ -40,6 +47,15 @@ const paidThisMonth = computed(() => {
   ms.setHours(0, 0, 0, 0)
 
   return finance.companyPayables.filter(p => p.status === 'paid' && p.paidAt && new Date(p.paidAt) >= ms)
+})
+
+// Pagamentos do mês pelo que de fato saiu do caixa (inclui baixas parciais).
+const paidThisMonthTotal = computed(() => {
+  const month = todayISO().slice(0, 7)
+
+  return sumMoney(finance.companyTransactions
+    .filter(t => t.payableId && t.date.slice(0, 7) === month)
+    .map(t => Number(t.amount) * (t.isReversal ? -1 : 1)))
 })
 
 const headers = [
@@ -55,6 +71,7 @@ const headers = [
 const statusItems = [
   { title: 'Todos', value: 'all' },
   { title: 'Em aberto', value: 'open' },
+  { title: 'Pago em parte', value: 'partial' },
   { title: 'Vencido', value: 'overdue' },
   { title: 'Pago', value: 'paid' },
   { title: 'Cancelado', value: 'cancelled' },
@@ -92,16 +109,18 @@ const reopenReason = ref('')
 const beneficiaryKind = ref<'supplier' | 'employee'>('supplier')
 const installmentMode = ref(false)
 const installmentCount = ref(3)
+const installmentAmountMode = ref<'total' | 'each'>('total')
+
+const installmentPreview = computed(() => installmentMode.value && installmentCount.value > 1
+  ? buildInstallmentPlan(editing.value, installmentCount.value, installmentAmountMode.value)
+  : [])
+
 const saving = ref(false)
 const actionLoading = ref(false)
-const snackbar = ref(false)
-const snackbarText = ref('')
-const snackbarColor = ref<'success' | 'error' | 'primary'>('success')
+const notify = useNotify()
 
 function showMessage(text: string, color: 'success' | 'error' | 'primary' = 'success') {
-  snackbarText.value = text
-  snackbarColor.value = color
-  snackbar.value = true
+  notify.show(text, color === 'primary' ? 'info' : color)
 }
 
 function openNew() {
@@ -121,6 +140,7 @@ function openNew() {
   beneficiaryKind.value = 'supplier'
   installmentMode.value = false
   installmentCount.value = 3
+  installmentAmountMode.value = 'total'
   dialog.value = true
 }
 function openEdit(p: Payable) {
@@ -165,7 +185,7 @@ async function save() {
     if (!data.id && installmentMode.value && installmentCount.value > 1) {
       if (payableAttachment.value?.hasPendingFile())
         throw new Error('Para anexar um arquivo diretamente, cadastre a conta sem parcelamento e depois edite cada parcela.')
-      await finance.createInstallmentPayable(data, installmentCount.value)
+      await finance.createInstallmentPayable(data, installmentCount.value, installmentAmountMode.value)
     }
     else {
       const saved = await finance.savePayable(data)
@@ -213,22 +233,28 @@ async function save() {
 // 👉 Pagar
 const payDialog = ref(false)
 const payTarget = ref<Payable | null>(null)
-const payAmount = ref<number>(0)
 const payProof = ref('')
+
+const payAccounts = computed(() => [...new Set([
+  ...finance.companyTransactions.map(t => (t.account ?? '').trim()),
+  ...accountOptions.value,
+].filter(Boolean))])
+
 function openPay(p: Payable) {
   payTarget.value = p
-  payAmount.value = p.amount - (p.paidAmount ?? 0)
   payProof.value = ''
   payDialog.value = true
 }
-async function doPay() {
+async function doPay(input: SettleConfirm) {
   if (!payTarget.value)
     return
   actionLoading.value = true
   try {
-    await finance.payPayable(payTarget.value.id, { amount: payAmount.value, proofUrl: payProof.value || undefined })
+    await finance.payPayable(payTarget.value.id, { ...input, proofUrl: payProof.value || undefined })
     payDialog.value = false
-    showMessage('Pagamento registrado com sucesso.')
+    showMessage(input.amount < payableOutstanding(payTarget.value)
+      ? 'Pagamento parcial registrado. O restante continua em aberto.'
+      : 'Pagamento registrado com sucesso.')
   }
   catch (error) {
     showMessage(error instanceof Error ? error.message : 'Não foi possível registrar o pagamento.', 'error')
@@ -326,15 +352,6 @@ async function runRecurrences() {
       </template>
     </AppPageHeader>
 
-    <VSnackbar
-      v-model="snackbar"
-      :timeout="3000"
-      location="top end"
-      :color="snackbarColor"
-    >
-      {{ snackbarText }}
-    </VSnackbar>
-
     <VRow class="match-height mb-1">
       <VCol
         cols="12"
@@ -343,7 +360,7 @@ async function runRecurrences() {
       >
         <KpiCard
           title="Em aberto"
-          :value="formatBRL(sum(open))"
+          :value="formatBRL(sumOpen(open))"
           icon="ri-time-line"
           color="info"
           :subtitle="`${open.length} conta(s)`"
@@ -356,7 +373,7 @@ async function runRecurrences() {
       >
         <KpiCard
           title="Vencidas"
-          :value="formatBRL(sum(overdue))"
+          :value="formatBRL(sumOpen(overdue))"
           icon="ri-alarm-warning-line"
           color="error"
           :subtitle="`${overdue.length} conta(s)`"
@@ -369,10 +386,10 @@ async function runRecurrences() {
       >
         <KpiCard
           title="Pago no mês"
-          :value="formatBRL(sum(paidThisMonth))"
+          :value="formatBRL(paidThisMonthTotal)"
           icon="ri-checkbox-circle-line"
           color="success"
-          :subtitle="`${paidThisMonth.length} pagamento(s)`"
+          :subtitle="`${paidThisMonth.length} conta(s) quitada(s)`"
         />
       </VCol>
       <VCol
@@ -481,8 +498,9 @@ async function runRecurrences() {
         <template #item.actions="{ item }">
           <div class="d-flex justify-end">
             <IconBtn
-              v-if="app.canManageFinance && ['open', 'overdue'].includes(item.status)"
+              v-if="app.canManageFinance && isPayablePending(item)"
               color="success"
+              aria-label="Dar baixa"
               @click="openPay(item)"
             >
               <VIcon icon="ri-check-double-line" />
@@ -652,12 +670,10 @@ async function runRecurrences() {
                 cols="12"
                 md="4"
               >
-                <VTextField
-                  v-model.number="editing.amount"
-                  label="Valor (R$)"
-                  type="number"
-                  prefix="R$"
-                  :rules="[requiredRule, positiveRule]"
+                <MoneyField
+                  v-model="editing.amount"
+                  :label="installmentMode && installmentAmountMode === 'total' ? 'Valor total' : installmentMode ? 'Valor de cada parcela' : 'Valor'"
+                  required
                 />
               </VCol>
               <VCol
@@ -768,13 +784,79 @@ async function runRecurrences() {
                   v-model="installmentMode"
                   label="Parcelar esta conta"
                 />
-                <VTextField
+                <div
                   v-if="installmentMode"
-                  v-model.number="installmentCount"
-                  label="Número de parcelas (mensais)"
-                  type="number"
-                  style="max-inline-size: 260px;"
-                />
+                  class="d-flex flex-wrap gap-4 align-center"
+                >
+                  <VTextField
+                    v-model.number="installmentCount"
+                    label="Número de parcelas (mensais)"
+                    type="number"
+                    min="2"
+                    max="120"
+                    style="max-inline-size: 220px;"
+                  />
+                  <VBtnToggle
+                    v-model="installmentAmountMode"
+                    class="account-dialog__choice-toggle"
+                    color="primary"
+                    mandatory
+                    variant="outlined"
+                    aria-label="O valor digitado é"
+                  >
+                    <VBtn value="total">
+                      Valor é o total
+                    </VBtn>
+                    <VBtn value="each">
+                      Valor é de cada parcela
+                    </VBtn>
+                  </VBtnToggle>
+                </div>
+                <VTable
+                  v-if="installmentPreview.length"
+                  density="compact"
+                  class="mt-3 installment-preview"
+                >
+                  <thead>
+                    <tr>
+                      <th>Parcela</th>
+                      <th>Vencimento</th>
+                      <th class="text-end">
+                        Valor
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="item in installmentPreview.slice(0, 6)"
+                      :key="item.installmentNumber"
+                    >
+                      <td>{{ item.installmentNumber }}/{{ item.totalInstallments }}</td>
+                      <td>{{ formatDate(item.dueDate) }}</td>
+                      <td class="text-end tabular-nums">
+                        {{ formatBRL(item.amount) }}
+                      </td>
+                    </tr>
+                    <tr v-if="installmentPreview.length > 6">
+                      <td
+                        colspan="3"
+                        class="text-medium-emphasis"
+                      >
+                        … e mais {{ installmentPreview.length - 6 }} parcela(s)
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th colspan="2">
+                        Total
+                      </th>
+                      <th class="text-end tabular-nums">
+                        {{ formatBRL(sumMoney(installmentPreview.map(i => i.amount))) }}
+                      </th>
+                    </tr>
+                  </tfoot>
+                </VTable>
               </VCol>
               <VCol cols="12">
                 <VTextarea
@@ -806,51 +888,26 @@ async function runRecurrences() {
     </VDialog>
 
     <!-- Dialog baixa -->
-    <VDialog
+    <SettleDialog
       v-model="payDialog"
-      max-width="440"
+      kind="payment"
+      :description="payTarget?.description"
+      :remaining="payTarget ? payableOutstanding(payTarget) : 0"
+      :default-account="payTarget?.account || 'Conta MeMude'"
+      :default-method="payTarget?.paymentMethod || 'pix'"
+      :accounts="payAccounts"
+      :loading="actionLoading"
+      @confirm="doPay"
     >
-      <VCard>
-        <VCardItem>
-          <VCardTitle>Dar baixa no pagamento</VCardTitle>
-        </VCardItem>
-        <VCardText>
-          <p class="mb-4">
-            {{ payTarget?.description }}
-          </p>
-          <VTextField
-            v-model.number="payAmount"
-            label="Valor pago"
-            type="number"
-            prefix="R$"
-            class="mb-3"
-          />
-          <FileUpload
-            v-model="payProof"
-            entity-type="payable"
-            :entity-id="payTarget?.id ?? ''"
-            label="Comprovante do pagamento"
-          />
-        </VCardText>
-        <VCardText class="d-flex justify-end gap-3 pt-0">
-          <VBtn
-            variant="tonal"
-            color="secondary"
-            @click="payDialog = false"
-          >
-            Cancelar
-          </VBtn>
-          <VBtn
-            color="success"
-            :loading="actionLoading"
-            :disabled="actionLoading"
-            @click="doPay"
-          >
-            Confirmar pagamento
-          </VBtn>
-        </VCardText>
-      </VCard>
-    </VDialog>
+      <template #extra>
+        <FileUpload
+          v-model="payProof"
+          entity-type="payable"
+          :entity-id="payTarget?.id ?? ''"
+          label="Comprovante do pagamento"
+        />
+      </template>
+    </SettleDialog>
 
     <ConfirmDialog
       v-model="cancelDialog"

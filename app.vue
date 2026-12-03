@@ -47,6 +47,7 @@ async function retryHydration() {
         </VBtn>
       </template>
     </VAlert>
+    <AppNotify />
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

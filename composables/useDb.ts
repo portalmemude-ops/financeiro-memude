@@ -54,6 +54,18 @@ function employeeFromRow(row: Record<string, unknown>): Employee {
   } as unknown as Employee
 }
 
+/** Dados de uma baixa de conta a pagar (pagamento). */
+export interface SettleInput {
+  amount: number
+
+  /** Instante do pagamento (ISO). Sem ele, vale o momento do clique. */
+  settledAt?: string
+  method?: string
+  account?: string
+  proofUrl?: string
+  requestId?: string
+}
+
 export function useDb() {
   const supabase = useSupabaseClient<Database>()
 
@@ -253,6 +265,8 @@ export function useDb() {
         installment_number: item.installmentNumber,
         total_installments: item.totalInstallments,
         parent_payable_id: item.parentPayableId,
+        account: item.account,
+        payment_method: item.paymentMethod,
         notes: item.notes,
         status: 'open',
       }))
@@ -304,13 +318,15 @@ export function useDb() {
       return camelize(data as Record<string, unknown>) as unknown as Receivable
     },
 
-    async settlePayable(id: string, amount: number, proofUrl?: string) {
+    async settlePayable(id: string, input: SettleInput) {
       const { data, error } = await db.rpc('settle_payable', {
         target_id: id,
-        settle_amount: amount,
-        settle_at: new Date().toISOString(),
-        proof: proofUrl,
-        request_key: crypto.randomUUID(),
+        settle_amount: input.amount,
+        settle_at: input.settledAt ?? new Date().toISOString(),
+        method: input.method || null,
+        account_name: input.account?.trim() || null,
+        proof: input.proofUrl,
+        request_key: input.requestId ?? crypto.randomUUID(),
       })
 
       if (error)

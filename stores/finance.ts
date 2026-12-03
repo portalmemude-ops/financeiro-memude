@@ -25,6 +25,7 @@ import type {
   Supplier,
   Transaction,
 } from '@/types/finance'
+import type { SettleInput } from '@/composables/useDb'
 
 /** Situação da integração NFS-e, conforme respondida por `/api/nfse/status`. */
 interface NfseStatus {
@@ -399,37 +400,34 @@ export const useFinanceStore = defineStore('finance', {
       return displaySaved
     },
 
-    /** Cria N parcelas de uma conta a pagar. */
-    async createInstallmentPayable(pBase: Partial<Payable>, count: number) {
+    /**
+     * Cria N parcelas mensais de uma conta a pagar. `amountMode` diz o que o
+     * valor digitado significa: 'total' (padrão) divide o total em N parcelas
+     * que fecham nos centavos; 'each' repete o valor em cada parcela.
+     */
+    async createInstallmentPayable(pBase: Partial<Payable>, count: number, amountMode: 'total' | 'each' = 'total') {
       if (!this.canWrite())
         return
-      const baseDate = new Date(`${pBase.dueDate ?? todayISO()}T00:00:00`)
-      const amount = Number(pBase.amount ?? 0)
-      const items: Partial<Payable>[] = []
-      for (let n = 1; n <= count; n++) {
-        const due = new Date(baseDate)
 
-        due.setMonth(due.getMonth() + (n - 1))
-        items.push({
-          description: `${pBase.description ?? 'Parcela'} (${n}/${count})`,
-          amount,
-          dueDate: due.toISOString().slice(0, 10),
-          competenceDate: pBase.competenceDate,
-          categoryId: pBase.categoryId,
-          costCenterId: pBase.costCenterId,
-          supplierId: pBase.supplierId,
-          employeeId: pBase.employeeId,
-          recurrence: 'once',
-          installmentNumber: n,
-          totalInstallments: count,
-          notes: pBase.notes,
-          proofUrl: pBase.proofUrl,
-          status: 'open',
-        })
-      }
+      const items = buildInstallmentPlan(pBase, count, amountMode).map(plan => ({
+        ...plan,
+        competenceDate: pBase.competenceDate,
+        categoryId: pBase.categoryId,
+        costCenterId: pBase.costCenterId,
+        supplierId: pBase.supplierId,
+        employeeId: pBase.employeeId,
+        account: pBase.account,
+        paymentMethod: pBase.paymentMethod,
+        recurrence: 'once' as const,
+        notes: pBase.notes,
+        proofUrl: pBase.proofUrl,
+        status: 'open' as const,
+      }))
+
       const saved = await useDb().createPayableInstallments(items)
 
       this.payables.unshift(...saved)
+      this.logAudit('create', 'payable', `Parcelamento: ${pBase.description} em ${count}x`)
 
       return saved
     },
@@ -446,20 +444,17 @@ export const useFinanceStore = defineStore('finance', {
       const today = todayISO()
       let created = 0
 
-      const advance = (iso: string, rec: string): string | null => {
-        const d = new Date(`${iso}T00:00:00`)
+      // Próximo vencimento sem pular mês: uma série do dia 31 vence 28/02 e
+      // volta ao dia 31 em março (`anchorDay` = dia do primeiro lançamento).
+      const advance = (iso: string, rec: string, anchorDay?: number): string | null => {
         if (rec === 'weekly')
-          d.setDate(d.getDate() + 7)
-        else if (rec === 'monthly')
-          d.setMonth(d.getMonth() + 1)
-        else if (rec === 'quarterly')
-          d.setMonth(d.getMonth() + 3)
-        else if (rec === 'yearly')
-          d.setFullYear(d.getFullYear() + 1)
-        else return null
+          return addDaysISO(iso, 7)
+        const months = { monthly: 1, quarterly: 3, yearly: 12 }[rec]
 
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        return months ? addMonthsISO(iso, months, anchorDay) : null
       }
+
+      const anchorOf = (items: { dueDate: string }[]) => Number(items[0]?.dueDate.slice(8, 10)) || undefined
 
       const seriesKey = (desc: string, extra: string, amount: number) =>
         `${desc.replace(/\s*\(\d+\/\d+\)\s*$/, '')}|${extra}|${amount}`
@@ -479,7 +474,7 @@ export const useFinanceStore = defineStore('finance', {
         arr.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
         let last = arr[arr.length - 1]
         for (let guard = 0; guard < 36; guard++) {
-          const next = advance(last.dueDate, last.recurrence)
+          const next = advance(last.dueDate, last.recurrence, anchorOf(arr))
           if (!next || next > today || arr.some(p => p.dueDate === next))
             break
 
@@ -516,7 +511,7 @@ export const useFinanceStore = defineStore('finance', {
         arr.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
         let last = arr[arr.length - 1]
         for (let guard = 0; guard < 36; guard++) {
-          const next = advance(last.dueDate, 'monthly')
+          const next = advance(last.dueDate, 'monthly', anchorOf(arr))
           if (!next || next > today || arr.some(r => r.dueDate === next))
             break
 
@@ -552,15 +547,24 @@ export const useFinanceStore = defineStore('finance', {
       return created
     },
 
-    async payPayable(id: string, opts: { amount?: number; proofUrl?: string } = {}) {
+    /**
+     * Baixa (pagamento) de uma conta a pagar. Data, conta e forma vêm da tela;
+     * sem conta escolhida, vale a conta cadastrada na própria conta a pagar.
+     */
+    async payPayable(id: string, opts: Partial<SettleInput> = {}) {
       if (!this.canWrite())
         return
       const p = this.payables.find(x => x.id === id)
       if (!p || p.status === 'paid')
         return
-      const remaining = p.amount - (p.paidAmount ?? 0)
-      const amount = opts.amount ?? remaining
-      const saved = await useDb().settlePayable(id, amount, opts.proofUrl)
+      const amount = roundMoney(opts.amount ?? payableOutstanding(p))
+
+      const saved = await useDb().settlePayable(id, {
+        ...opts,
+        amount,
+        account: opts.account || p.account,
+        method: opts.method || p.paymentMethod,
+      })
 
       Object.assign(p, saved)
       this.transactions = await useDb().loadTransactions()
@@ -668,8 +672,7 @@ export const useFinanceStore = defineStore('finance', {
       const r = this.receivables.find(x => x.id === id)
       if (!r || r.status === 'received')
         return
-      const remaining = r.amount - (r.receivedAmount ?? 0)
-      const amount = opts.amount ?? remaining
+      const amount = roundMoney(opts.amount ?? receivableOutstanding(r))
 
       const receipt: ReceiptInput = {
         amount,
