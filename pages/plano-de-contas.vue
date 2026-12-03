@@ -5,6 +5,7 @@ import type { AccountType, ChartAccount } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Plano de contas' })
 
@@ -36,6 +37,7 @@ const typeOptions = typeOrder.map(value => ({ title: accountTypeLabels[value], v
 // 👉 Dialog
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<ChartAccount>>({})
 
 // Interruptor do formulario: conta nova ja nasce dentro do resultado.
@@ -63,10 +65,20 @@ function openEdit(a: ChartAccount) {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveChartAccount(editing.value)
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveChartAccount(editing.value)
+    notify.success('Conta salva.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar a conta.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 
 // 👉 Ativar/desativar
@@ -76,9 +88,16 @@ function askToggle(a: ChartAccount) {
   target.value = a
   confirm.value = true
 }
-function doToggle() {
-  if (target.value)
-    finance.toggleActive('chartAccounts', target.value.id)
+async function doToggle() {
+  if (!target.value)
+    return
+  try {
+    await finance.toggleActive('chartAccounts', target.value.id)
+    notify.success(target.value.isActive ? 'Cadastro reativado.' : 'Cadastro desativado.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível alterar a situação.')
+  }
 }
 </script>
 
@@ -287,7 +306,10 @@ function doToggle() {
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

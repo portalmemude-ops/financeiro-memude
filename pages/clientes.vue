@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { useFinanceStore } from '@/stores/finance'
+import { useAppStore } from '@/stores/app'
 import { useDb } from '@/composables/useDb'
 import type { Client } from '@/types/finance'
 
 const finance = useFinanceStore()
+const app = useAppStore()
 const db = useDb()
+const notify = useNotify()
 
 useHead({ title: 'Clientes' })
 
@@ -28,27 +31,39 @@ const headers = [
 const dialog = ref(false)
 const formRef = ref()
 const loading = ref(false)
-const errorMsg = ref<string | null>(null)
 const form = ref<Partial<Client>>({})
 
 function openNew() {
   form.value = {}
-  errorMsg.value = null
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (app.canManageFinance)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
 
 async function save() {
   const { valid } = await formRef.value.validate()
   if (!valid)
     return
   loading.value = true
-  errorMsg.value = null
   try {
-    await db.createClient(form.value)
+    const saved = await db.createClient(form.value)
+
+    // entra na lista na hora, sem recarregar a página
+    finance.clients.unshift(saved)
+    notify.success('Cliente cadastrado.')
     dialog.value = false
   }
-  catch (e) {
-    errorMsg.value = (e as Error).message || 'Falha ao salvar.'
+  catch (err) {
+    notify.error(err, 'Não foi possível cadastrar o cliente.')
   }
   finally {
     loading.value = false
@@ -65,6 +80,7 @@ async function save() {
     >
       <template #actions>
         <VBtn
+          v-if="app.canManageFinance"
           prepend-icon="ri-add-line"
           @click="openNew"
         >
@@ -78,6 +94,7 @@ async function save() {
         <VTextField
           v-model="search"
           placeholder="Buscar por nome, documento ou e-mail"
+          aria-label="Buscar por nome, documento ou e-mail"
           prepend-inner-icon="ri-search-line"
           density="compact"
           style="max-inline-size: 360px;"
@@ -129,14 +146,6 @@ async function save() {
             ref="formRef"
             @submit.prevent="save"
           >
-            <VAlert
-              v-if="errorMsg"
-              type="error"
-              variant="tonal"
-              density="compact"
-              class="mb-4"
-              :text="errorMsg"
-            />
             <VRow>
               <VCol cols="12">
                 <VTextField
@@ -152,6 +161,7 @@ async function save() {
                 <VTextField
                   v-model="form.document"
                   label="CPF / CNPJ"
+                  :rules="[optionalDocumentRule]"
                 />
               </VCol>
               <VCol

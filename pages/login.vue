@@ -12,7 +12,6 @@ const auth = useAuthStore()
 const form = ref({
   email: '',
   password: '',
-  remember: false,
 })
 
 const error = ref<string | null>(null)
@@ -117,21 +116,10 @@ definePageMeta({ layout: 'blank' })
                 @click:append-inner="isPasswordVisible = !isPasswordVisible"
               />
 
-              <!-- lembrar -->
-              <div class="d-flex align-center justify-space-between flex-wrap my-6">
-                <VCheckbox
-                  :id="useId()"
-                  v-model="form.remember"
-                  label="Lembrar de mim"
-                />
-
-                <span
-                  class="text-primary text-disabled"
-                  style="cursor: default;"
-                >
-                  Esqueceu a senha?
-                </span>
-              </div>
+              <!-- não há recuperação de senha self-service: o admin redefine -->
+              <p class="text-body-2 text-medium-emphasis my-6">
+                Esqueceu a senha? Fale com o administrador.
+              </p>
 
               <!-- botão entrar -->
               <VBtn

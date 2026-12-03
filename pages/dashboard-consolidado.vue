@@ -10,8 +10,12 @@ const vuetifyTheme = useTheme()
 
 useHead({ title: 'Dashboard consolidado' })
 
-// só super admin acessa a visão do grupo
-definePageMeta({})
+// Só super admin acessa a visão do grupo. Espera o perfil carregar (antes
+// disso todo usuário parece "viewer") e manda os demais para o dashboard.
+watch([() => app.currentUserId, () => app.isHydrating, () => app.isSuperAdmin], () => {
+  if (app.currentUserId && !app.isHydrating && !app.isSuperAdmin)
+    navigateTo('/dashboard', { replace: true })
+}, { immediate: true })
 
 const kpis = computed(() => [
   { title: 'Receita do mês (grupo)', value: formatBRL(totals.value.income), icon: 'ri-arrow-down-circle-line', color: 'success' },

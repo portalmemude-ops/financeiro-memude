@@ -6,6 +6,7 @@ import type { Sale } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Vendas' })
 
@@ -73,6 +74,7 @@ const statusOptions = Object.entries(saleStatusMeta).map(([value, m]) => ({ titl
 // 👉 Dialog nova venda
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<Sale>>({})
 const commission = ref({ installments: 1, managerPct: 0, captadorPct: 0 })
 
@@ -88,14 +90,24 @@ function openNew() {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveSale(editing.value, true, {
-    installments: Number(commission.value.installments) || 1,
-    managerPct: Number(commission.value.managerPct) || 0,
-    captadorPct: Number(commission.value.captadorPct) || 0,
-  })
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveSale(editing.value, true, {
+      installments: Number(commission.value.installments) || 1,
+      managerPct: Number(commission.value.managerPct) || 0,
+      captadorPct: Number(commission.value.captadorPct) || 0,
+    })
+    notify.success('Venda salva.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar a venda.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 
 // 👉 Detalhes da venda
@@ -479,7 +491,10 @@ function openDetails(s: Sale) {
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

@@ -5,6 +5,7 @@ import type { CostCenter } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Centros de custo' })
 
@@ -37,6 +38,7 @@ const headers = [
 // 👉 Dialog
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<CostCenter>>({})
 
 function openNew() {
@@ -49,10 +51,20 @@ function openEdit(c: CostCenter) {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveCostCenter(editing.value)
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveCostCenter(editing.value)
+    notify.success('Centro de custo salvo.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar o centro de custo.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 
 // 👉 Ativar/desativar
@@ -62,9 +74,16 @@ function askToggle(c: CostCenter) {
   target.value = c
   confirm.value = true
 }
-function doToggle() {
-  if (target.value)
-    finance.toggleActive('costCenters', target.value.id)
+async function doToggle() {
+  if (!target.value)
+    return
+  try {
+    await finance.toggleActive('costCenters', target.value.id)
+    notify.success(target.value.isActive ? 'Cadastro reativado.' : 'Cadastro desativado.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível alterar a situação.')
+  }
 }
 </script>
 
@@ -205,7 +224,10 @@ function doToggle() {
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

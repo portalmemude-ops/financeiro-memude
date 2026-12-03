@@ -5,6 +5,7 @@ import type { FunnelCard, FunnelStage } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Funil de Vendas' })
 
@@ -58,11 +59,19 @@ function onDragEnd() {
   draggingId.value = null
   dragOverStage.value = null
 }
-function onDrop(stage: FunnelStage) {
-  if (draggingId.value)
-    finance.moveFunnelCard(draggingId.value, stage)
+async function onDrop(stage: FunnelStage) {
+  const id = draggingId.value
+
   draggingId.value = null
   dragOverStage.value = null
+  if (!id)
+    return
+  try {
+    await finance.moveFunnelCard(id, stage)
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível mover o card.')
+  }
 }
 
 // 👉 Métricas de conversão
@@ -117,12 +126,29 @@ function openEdit(c: FunnelCard) {
   editing.value = structuredClone(toRaw(c))
   dialog.value = true
 }
-function save() {
+const saving = ref(false)
+
+async function save() {
   // lead exige ao menos o nome do contato
-  if (!editing.value.contactName?.trim())
+  if (!editing.value.contactName?.trim()) {
+    notify.error('Informe o nome do contato.')
+
     return
-  finance.saveFunnelCard(editing.value)
-  dialog.value = false
+  }
+  if (saving.value)
+    return
+  saving.value = true
+  try {
+    await finance.saveFunnelCard(editing.value)
+    notify.success('Card salvo.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar o card.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -339,6 +365,7 @@ function save() {
               <VTextField
                 v-model="editing.contactName"
                 label="Nome do contato"
+                :rules="[requiredRule]"
               />
             </VCol>
             <VCol
@@ -410,7 +437,10 @@ function save() {
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

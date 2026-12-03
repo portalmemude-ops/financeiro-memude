@@ -8,7 +8,8 @@ const app = useAppStore()
 useHead({ title: 'Portal do corretor' })
 
 // 👉 Corretor atual: pelo userId logado (só colaboradores comissionados são
-// corretores); se não houver, permite escolher um.
+// corretores). Escolher outro corretor é só para quem gere o financeiro: um
+// login de corretor sem vínculo NÃO pode cair no primeiro corretor da lista.
 const ownBroker = computed(() =>
   finance.companyEmployees.find(e => e.userId === app.currentUserId && isBrokerEmployee(e)),
 )
@@ -19,14 +20,17 @@ const commissionBrokers = computed(() =>
     .map(e => ({ title: e.fullName, value: e.id })),
 )
 
+const canViewAs = computed(() => !ownBroker.value && app.canManageFinance)
+
 const brokerId = ref<string>('')
 
-// quando não há corretor vinculado, pré-seleciona o primeiro comissionado
 watch(
-  [ownBroker, commissionBrokers],
+  [ownBroker, commissionBrokers, canViewAs],
   () => {
     if (ownBroker.value)
       brokerId.value = ownBroker.value.id
+    else if (!canViewAs.value)
+      brokerId.value = ''
     else if (!brokerId.value && commissionBrokers.value.length)
       brokerId.value = commissionBrokers.value[0].value
   },
@@ -132,9 +136,9 @@ const myFunnelByStage = computed(() =>
     />
 
     <template v-else>
-      <!-- Seletor de corretor (quando o usuário logado não é corretor) -->
+      <!-- Seletor de corretor (só para a equipe financeira) -->
       <VCard
-        v-if="!ownBroker"
+        v-if="canViewAs"
         class="mb-6"
       >
         <VCardText>
@@ -312,10 +316,19 @@ const myFunnelByStage = computed(() =>
       </template>
 
       <VAlert
-        v-else
+        v-else-if="canViewAs"
         type="info"
         variant="tonal"
-        text="Nenhum corretor disponível para exibição."
+        text="Nenhum corretor cadastrado."
+      />
+
+      <VAlert
+        v-else-if="app.currentUserId && !app.isHydrating"
+        type="info"
+        variant="tonal"
+        icon="ri-user-unfollow-line"
+        title="Login ainda não vinculado a um corretor"
+        text="Peça ao administrador para vincular o seu usuário ao seu cadastro de corretor. Depois disso, suas vendas e comissões aparecem aqui."
       />
     </template>
   </div>

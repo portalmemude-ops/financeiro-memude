@@ -48,8 +48,10 @@ export default defineNuxtConfig({
     },
   },
 
+  // DevTools desligado: o override de segurança do simple-git (v4) quebra o
+  // módulo do DevTools no `nuxt dev`, e ele não é necessário para operar.
   devtools: {
-    enabled: process.env.NODE_ENV !== 'production',
+    enabled: false,
   },
 
   css: [

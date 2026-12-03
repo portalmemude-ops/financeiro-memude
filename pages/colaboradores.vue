@@ -5,6 +5,7 @@ import type { Employee } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Colaboradores' })
 
@@ -64,6 +65,7 @@ const statusOptions = [
 // 👉 Dialog
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<Employee>>({})
 
 const showSalary = computed(() =>
@@ -74,6 +76,18 @@ function openNew() {
   editing.value = { employmentType: 'clt', status: 'active', bankInfo: {} }
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (!app.isReadOnly)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
+
 function openEdit(e: Employee) {
   editing.value = structuredClone(toRaw(e))
   if (!editing.value.bankInfo)
@@ -82,10 +96,20 @@ function openEdit(e: Employee) {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveEmployee(editing.value)
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveEmployee(editing.value)
+    notify.success('Colaborador salvo.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar o colaborador.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -148,6 +172,7 @@ async function save() {
         <VTextField
           v-model="search"
           placeholder="Buscar por nome ou e-mail"
+          aria-label="Buscar por nome ou e-mail"
           prepend-inner-icon="ri-search-line"
           density="compact"
           style="max-inline-size: 320px;"
@@ -381,7 +406,10 @@ async function save() {
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

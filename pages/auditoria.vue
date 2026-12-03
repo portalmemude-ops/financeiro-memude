@@ -7,8 +7,9 @@ const app = useAppStore()
 const loadingAudit = ref(false)
 const auditError = ref('')
 
-onMounted(async () => {
+async function loadAudit() {
   loadingAudit.value = true
+  auditError.value = ''
   try {
     await audit.load()
   }
@@ -18,6 +19,14 @@ onMounted(async () => {
   finally {
     loadingAudit.value = false
   }
+}
+
+onMounted(loadAudit)
+
+// troca de empresa no topo: recarrega o log da nova empresa
+watch(() => app.currentCompanyId, (id, previous) => {
+  if (id && id !== previous)
+    loadAudit()
 })
 
 useHead({ title: 'Auditoria' })
@@ -36,6 +45,7 @@ const actionMeta: Record<string, { label: string; color: string }> = {
   reverse: { label: 'Estorno', color: 'warning' },
   update: { label: 'Edição', color: 'secondary' },
   delete: { label: 'Exclusão', color: 'error' },
+  generate: { label: 'Geração automática', color: 'info' },
 }
 
 const entityLabels: Record<string, string> = {
@@ -44,6 +54,7 @@ const entityLabels: Record<string, string> = {
   invoice: 'NFS-e',
   sale: 'Venda',
   transaction: 'Lançamento de caixa',
+  recurrence: 'Recorrência',
 }
 
 const typeOptions = computed(() =>
@@ -91,6 +102,7 @@ const headers = [
         <VTextField
           v-model="search"
           placeholder="Buscar por descrição ou usuário"
+          aria-label="Buscar por descrição ou usuário"
           prepend-inner-icon="ri-search-line"
           density="compact"
           style="max-inline-size: 320px;"

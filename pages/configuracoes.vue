@@ -89,12 +89,12 @@ const taxRegimeOptions = computed(() =>
   Object.entries(taxRegimeLabels).map(([value, title]) => ({ title, value })),
 )
 
+const notify = useNotify()
 const savingCompany = ref(false)
-const companyMessage = ref('')
+const savingInvoice = ref(false)
 
 async function saveCompany() {
   savingCompany.value = true
-  companyMessage.value = ''
 
   const patch = {
     name: form.value.name,
@@ -131,7 +131,10 @@ async function saveCompany() {
       tax_regime: patch.taxRegime,
     })
     app.updateCompany(app.currentCompany.id, patch)
-    companyMessage.value = 'Dados da empresa salvos.'
+    notify.success('Dados da empresa salvos.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar os dados da empresa.')
   }
   finally {
     savingCompany.value = false
@@ -141,8 +144,18 @@ async function saveCompany() {
 async function saveInvoiceConfig() {
   const invoiceConfig = { ...form.value.invoiceConfig }
 
-  await db.saveCompany(app.currentCompany.id, { invoice_config: invoiceConfig })
-  app.updateCompany(app.currentCompany.id, { invoiceConfig })
+  savingInvoice.value = true
+  try {
+    await db.saveCompany(app.currentCompany.id, { invoice_config: invoiceConfig })
+    app.updateCompany(app.currentCompany.id, { invoiceConfig })
+    notify.success('Configuração de NFS-e salva.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar a configuração de NFS-e.')
+  }
+  finally {
+    savingInvoice.value = false
+  }
 }
 
 // 👉 Certificado A1
@@ -150,6 +163,12 @@ const certDays = computed(() => daysUntil(app.currentCompany.certificateExpiry))
 
 const certMeta = computed(() => {
   const days = certDays.value
+
+  // sem validade cadastrada, daysUntil devolve 0: não é "vence em 0 dias"
+  if (!app.currentCompany.certificateExpiry)
+    return { color: 'secondary', label: 'Validade não informada' }
+  if (days < 0)
+    return { color: 'error', label: 'Vencido' }
   if (days <= 30)
     return { color: 'error', label: `Vence em ${days} dia(s)` }
   if (days <= 60)
@@ -414,6 +433,7 @@ async function sendInvite() {
               <div class="d-flex justify-end mt-2">
                 <VBtn
                   :disabled="app.isReadOnly"
+                  :loading="savingCompany"
                   prepend-icon="ri-save-line"
                   @click="saveCompany"
                 >
@@ -461,6 +481,7 @@ async function sendInvite() {
               <div class="d-flex justify-end mt-2 mb-6">
                 <VBtn
                   :disabled="app.isReadOnly"
+                  :loading="savingInvoice"
                   prepend-icon="ri-save-line"
                   @click="saveInvoiceConfig"
                 >
@@ -507,7 +528,7 @@ async function sendInvite() {
                 accept=".pfx"
                 prepend-icon="ri-key-2-line"
                 disabled
-                hint="Funcionalidade simulada — upload de certificado será conectado ao backend."
+                hint="O certificado digital é instalado pelo administrador do sistema."
                 persistent-hint
               />
             </VForm>

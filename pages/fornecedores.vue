@@ -5,6 +5,7 @@ import type { Supplier } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Fornecedores' })
 
@@ -38,6 +39,7 @@ const headers = [
 // 👉 Dialog
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<Supplier>>({})
 
 const categoryOptions = computed(() =>
@@ -50,6 +52,18 @@ function openNew() {
   editing.value = { documentType: 'cnpj', bankInfo: {}, isActive: true }
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (!app.isReadOnly)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
+
 function openEdit(s: Supplier) {
   editing.value = structuredClone(toRaw(s))
 
@@ -60,10 +74,20 @@ function openEdit(s: Supplier) {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveSupplier(editing.value)
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveSupplier(editing.value)
+    notify.success('Fornecedor salvo.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar o fornecedor.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 
 // 👉 Ativar/desativar
@@ -73,9 +97,16 @@ function askToggle(s: Supplier) {
   target.value = s
   confirm.value = true
 }
-function doToggle() {
-  if (target.value)
-    finance.toggleActive('suppliers', target.value.id)
+async function doToggle() {
+  if (!target.value)
+    return
+  try {
+    await finance.toggleActive('suppliers', target.value.id)
+    notify.success(target.value.isActive ? 'Cadastro reativado.' : 'Cadastro desativado.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível alterar a situação.')
+  }
 }
 </script>
 
@@ -102,6 +133,7 @@ function doToggle() {
         <VTextField
           v-model="search"
           placeholder="Buscar por nome ou documento"
+          aria-label="Buscar por nome ou documento"
           prepend-inner-icon="ri-search-line"
           density="compact"
           style="max-inline-size: 320px;"
@@ -344,7 +376,10 @@ function doToggle() {
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>
