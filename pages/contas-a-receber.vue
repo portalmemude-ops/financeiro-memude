@@ -125,6 +125,18 @@ function openNew() {
   externalInvoice.value = newExternalInvoice()
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (app.canManageFinance)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
+
 function openEdit(r: Receivable) {
   editing.value = structuredClone(toRaw(r))
   originalReceivedAmount.value = r.receivedAmount ?? 0

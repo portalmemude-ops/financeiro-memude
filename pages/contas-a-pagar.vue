@@ -143,6 +143,18 @@ function openNew() {
   installmentAmountMode.value = 'total'
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (app.canManageFinance)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
+
 function openEdit(p: Payable) {
   editing.value = structuredClone(toRaw(p))
   proofLink.value = p.proofUrl?.startsWith('http') ? p.proofUrl : ''
