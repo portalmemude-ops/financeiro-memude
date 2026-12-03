@@ -1,75 +1,93 @@
 # Deploy do MeMude Financeiro
 
+## Como a versão chega ao ar
+
+1. O PR é aprovado e o merge é feito na `main`.
+2. O GitHub Actions (`.github/workflows/publish-ghcr.yml`) roda lint, tipos,
+   testes e build. Se tudo passar, publica a imagem
+   `ghcr.io/portalmemude-ops/financeiro-memude` com as marcas `latest` e
+   `sha-<commit>` (esta última serve para voltar a uma versão exata).
+3. Na Hostinger: **hPanel → VPS → Gerenciador Docker → projeto
+   `financas-memude` → Implantar**. O container baixa a imagem `latest` e
+   reinicia.
+4. Conferir em <https://financas.memudecore.com.br/api/health> (resposta 200)
+   e seguir o roteiro de validação abaixo.
+
+Para voltar à versão anterior: no projeto da Hostinger, trocar a imagem para
+`ghcr.io/portalmemude-ops/financeiro-memude:sha-<commit anterior>` e implantar.
+
 ## Arquitetura
 
-- Aplicação: Nuxt 3 SSR em container Node 22.
-- Imagem: `ghcr.io/portalmemude-ops/financeiro-memude:latest`.
+- Aplicação: Nuxt 3 (SSR) em container Node 22, usuário sem privilégios.
 - Produção: `https://financas.memudecore.com.br`.
-- Supabase Financeiro: `syeidxevgupqziwirwdz` (`sa-east-1`).
-- Supabase Core: `oxybasvtphosdmlmrfnb`.
-- Integração: Edge Functions privadas e webhooks assíncronos com segredos no Vault.
+- Supabase do Financeiro: `syeidxevgupqziwirwdz` (`sa-east-1`).
+- Supabase do Core: `oxybasvtphosdmlmrfnb`.
+- Integração: aviso assinado do Core em `/api/integrations/core/webhook`,
+  cópia agendada pelo próprio container (`server/plugins/core-sync-worker.ts`)
+  e a Edge Function `core-sync` (botão "Sincronizar agora").
 
-## Variáveis obrigatórias no GitHub
+## Variáveis
 
-Em **Settings → Secrets and variables → Actions → Variables**:
+No GitHub (**Settings → Secrets and variables → Actions → Variables**):
+`SUPABASE_URL` e `SUPABASE_KEY` (chave pública `sb_publishable_...`).
 
-- `SUPABASE_URL`: `https://syeidxevgupqziwirwdz.supabase.co`
-- `SUPABASE_KEY`: chave pública `sb_publishable_...` do projeto.
+No projeto `financas-memude` da Hostinger (nunca em arquivo versionado):
 
-O workflow valida lint, tipos, testes e build antes de publicar a imagem.
+- `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_KEY`
+- `NUXT_SUPABASE_SECRET_KEY` (chave secreta; convites, anexos e integração)
+- `NUXT_APP_URL=https://financas.memudecore.com.br` (links de convite, retorno
+  do Google e checagem de origem)
+- Integração com o Core e NFS-e: ver `.env.example`.
 
-## Configuração no Dokploy
+## Mudanças de banco (migrations)
 
-Crie uma aplicação por Docker Compose usando `docker-compose.yml` e configure:
+As migrations em `supabase/migrations/` só são aplicadas na produção **depois
+que o PR correspondente for aprovado**, na ordem do nome do arquivo. Cada uma
+é aplicada uma única vez e passa a constar em
+`supabase_migrations.schema_migrations`. Os nomes dos arquivos seguem as
+versões registradas na produção (alinhados em 03/12/2026).
 
-- `NUXT_PUBLIC_SUPABASE_URL`
-- `NUXT_PUBLIC_SUPABASE_KEY`
-- `NUXT_SUPABASE_SECRET_KEY` (chave server-side do projeto; necessária para convites e operações administrativas)
+As migrations de carga de dados da planilha (agosto a outubro de 2026) estão
+no repositório só como registro (`select 1`): o SQL original, com valores e
+nomes reais, fica apenas no histórico do banco.
 
-Variáveis opcionais estão documentadas em `.env.example`. Nunca envie `.env`,
-certificados ou segredos para o Git.
+Funções novas criadas por migration precisam de `grant execute ... to
+authenticated` explícito: desde 03/12/2026 as funções não nascem executáveis
+por todos.
 
-O domínio deve apontar para a VPS e o roteador Traefik provisionará TLS:
+## Edge Function `core-sync`
 
-`financas.memudecore.com.br`
+Mudanças em `supabase/functions/core-sync/` não vão com a imagem Docker. Depois
+de aprovar o PR:
 
-## Verificação após deploy
+```powershell
+supabase functions deploy core-sync --project-ref syeidxevgupqziwirwdz
+```
 
-1. Confirmar `GET /api/health` com HTTP 200.
-2. Entrar com o administrador inicial.
-3. Abrir **Integração Core** e confirmar os quatro recursos sem erro.
-4. Criar um registro de teste e confirmar persistência após recarregar a página.
-5. Conferir logs do container e o estado de saúde no Dokploy.
+## Verificação após o deploy
+
+1. `GET /api/health` responde 200.
+2. Entrar com um usuário real e abrir o Painel, Contas a Pagar e Contas a
+   Receber: listas e totais iguais aos de antes do deploy.
+3. **Integração Core**: os quatro recursos sem erro.
+4. Conferir os logs do container no Gerenciador Docker.
+5. Nunca criar venda, conta ou baixa de teste na produção.
 
 ## Operação da integração
 
 Alterações em `corretores`, `empreendimentos`, `leads` e `vendas` no Core
-disparam `pg_net` de forma assíncrona. A função `core-sync` reconcilia os dados
-pela chave externa, portanto pode ser repetida sem duplicação. Cadastros de
-origem `manual` não são sobrescritos.
+geram um aviso. O aviso só é gravado em `integration_events` (status
+`pending`); a cada minuto o container verifica se é hora de copiar:
 
-### Avisos do Core juntados (desde 02/12/2026)
+- espera `CORE_SYNC_DELAY_MINUTES` (padrão 5) depois do primeiro aviso, para o
+  lote terminar de chegar;
+- copia no máximo uma vez a cada `CORE_SYNC_MIN_INTERVAL_MINUTES` (padrão 15);
+- nunca roda duas cópias ao mesmo tempo (trava em `integration_sync_state`).
 
-O aviso (webhook) do Core em `/api/integrations/core/webhook` **não baixa mais
-nada na hora**: ele só grava o evento em `integration_events` com status
-`pending`. A cada minuto o servidor (`server/plugins/core-sync-worker.ts`)
-verifica se é hora de uma cópia:
+Vendas com data anterior a **31/10/2026** ficam só no Core: a sincronização
+não cria contas a receber nem repasses para elas, e o banco recusa se alguém
+tentar. Venda do Core excluída no Financeiro entra automaticamente em
+`integration_ignored_records` e não volta.
 
-- espera `CORE_SYNC_DELAY_MINUTES` (padrão 5) depois do primeiro aviso
-  pendente, para o lote terminar de chegar;
-- roda no máximo uma cópia a cada `CORE_SYNC_MIN_INTERVAL_MINUTES` (padrão 15);
-- nunca roda duas cópias ao mesmo tempo (trava na linha `corretores` de
-  `integration_sync_state`, que também vale para mais de um container);
-- ao terminar, marca como `processed` os avisos que a cópia cobriu.
-
-Exceções: o pedido de exclusão de venda (`vendas.delete.requested.v1`) continua
-sendo atendido na hora; o botão **Sincronizar agora** continua chamando a
-função `core-sync` direto. `POST /api/integrations/core/sync` faz uma cópia
-completa na hora, mas responde 409 se já houver uma em andamento.
-
-Empreendimentos e leads são pedidos ao Core só pelo que mudou (`since`), com
-uma cópia completa a cada 24 h. Enquanto o `finance-export` do Core não
-suportar `since`, ele ignora o campo e devolve tudo.
-
-Para desligar o processo de cópias: `CORE_SYNC_WORKER=off`. Em `nuxt dev` ele
-fica desligado, a menos que `CORE_SYNC_WORKER=on`.
+Para desligar a cópia automática: `CORE_SYNC_WORKER=off`. Em `nuxt dev` ela fica
+desligada, a menos que `CORE_SYNC_WORKER=on`.

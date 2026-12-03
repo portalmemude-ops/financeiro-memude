@@ -22,7 +22,7 @@ import { getIcons, getIconsCSS, stringToIcon } from '@iconify/utils'
 
 // Este projeto é ESM (`"type": "module"`), então `require`/`__dirname` não
 // existem no escopo. Recriamos ambos a partir de import.meta para o script
-// funcionar tanto local quanto no build do container (Docker/Dokploy).
+// funcionar tanto local quanto no build do container (Docker).
 const require = createRequire(import.meta.url)
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -97,17 +97,6 @@ const sources: BundleScriptConfig = {
     // Lucide: o mesmo conjunto de ícones do MeMude Connect.
     require.resolve('@iconify-json/lucide/icons.json'),
     require.resolve('@iconify-json/ri/icons.json'),
-
-    {
-      filename: require.resolve('@iconify-json/bxl/icons.json'),
-      icons: [
-        'facebook',
-        'twitter',
-        'github',
-        'google',
-        'linkedin',
-      ],
-    },
 
     // Custom file with only few icons
     // {

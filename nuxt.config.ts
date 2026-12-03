@@ -61,22 +61,12 @@ export default defineNuxtConfig({
 
   components: {
     dirs: [{
-      path: '@/@core/components',
-      pathPrefix: false,
-    }, {
-      path: '~/components/global',
-      global: true,
-    }, {
       path: '~/components',
       pathPrefix: false,
     }],
   },
 
   plugins: ['@/plugins/vuetify/index.ts', '@/plugins/iconify/index.ts'],
-
-  imports: {
-    dirs: ['./@core/utils', './@core/composable/', './plugins/*/composables/*'],
-  },
 
   hooks: {},
 
@@ -104,12 +94,6 @@ export default defineNuxtConfig({
   sourcemap: {
     server: false,
     client: false,
-  },
-
-  vue: {
-    compilerOptions: {
-      isCustomElement: tag => tag === 'swiper-container' || tag === 'swiper-slide',
-    },
   },
 
   vite: {
@@ -151,7 +135,7 @@ export default defineNuxtConfig({
     transpile: ['vuetify'],
   },
 
-  modules: ['@vueuse/nuxt', '@nuxtjs/device', '@pinia/nuxt', '@nuxtjs/supabase'],
+  modules: ['@vueuse/nuxt', '@pinia/nuxt', '@nuxtjs/supabase'],
 
   // Supabase: desligamos o redirect automático do módulo — a proteção de rotas
   // é feita pelo middleware da própria aplicação (stores/app + auth guard).
