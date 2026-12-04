@@ -22,9 +22,11 @@ Para voltar à versão anterior: no projeto da Hostinger, trocar a imagem para
 - Produção: `https://financas.memudecore.com.br`.
 - Supabase do Financeiro: `syeidxevgupqziwirwdz` (`sa-east-1`).
 - Supabase do Core: `oxybasvtphosdmlmrfnb`.
-- Integração: aviso assinado do Core em `/api/integrations/core/webhook`,
-  cópia agendada pelo próprio container (`server/plugins/core-sync-worker.ts`)
-  e a Edge Function `core-sync` (botão "Sincronizar agora").
+- Integração: aviso assinado do Core em `/api/integrations/core/webhook` e
+  cópia feita pelo próprio container (`server/plugins/core-sync-worker.ts`),
+  que também cria contas a receber e repasses das vendas a partir de
+  31/10/2026. O botão "Sincronizar agora" usa esse mesmo caminho. A Edge
+  Function `core-sync` continua publicada como alternativa, com a mesma trava.
 
 ## Variáveis
 
