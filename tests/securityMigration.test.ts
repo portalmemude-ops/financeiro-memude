@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 
 // Garante que a migração da auditoria de 03/12/2026 mantém as travas que o
 // estudo pediu. Se alguém editar o arquivo e remover uma delas, o teste quebra.
-const sql = readFileSync(new URL('../supabase/migrations/20261203120000_auditoria_seguranca_e_regras.sql', import.meta.url), 'utf8')
-const backfill = readFileSync(new URL('../supabase/migrations/20261203120100_preenche_conta_dos_lancamentos_sem_conta.sql', import.meta.url), 'utf8')
+const sql = readFileSync(new URL('../supabase/migrations/20261204115514_auditoria_seguranca_e_regras.sql', import.meta.url), 'utf8')
+const backfill = readFileSync(new URL('../supabase/migrations/20261204115527_preenche_conta_dos_lancamentos_sem_conta.sql', import.meta.url), 'utf8')
 const coreSync = readFileSync(new URL('../supabase/functions/core-sync/index.ts', import.meta.url), 'utf8')
 
 for (const table of ['receivables', 'transactions', 'settlements', 'invoices', 'attachments', 'clients'])
