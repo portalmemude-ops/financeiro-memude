@@ -266,6 +266,31 @@ export const useFinanceStore = defineStore('finance', {
       this.$reset()
     },
 
+    // ---- atualização pontual (sem baixar tudo de novo) ------------------------
+
+    /** Troca no estado local só as movimentações e baixas de uma conta ou transferência. */
+    async refreshLedgerFor(filter: { payableId?: string; receivableId?: string; transferId?: string }) {
+      const fresh = await useDb().loadLedgerFor(filter)
+
+      const belongs = (row: { payableId?: string; receivableId?: string; transferId?: string }) =>
+        (filter.payableId && row.payableId === filter.payableId)
+        || (filter.receivableId && row.receivableId === filter.receivableId)
+        || (filter.transferId && row.transferId === filter.transferId)
+
+      this.transactions = [...this.transactions.filter(t => !belongs(t)), ...fresh.transactions]
+      if (!filter.transferId)
+        this.settlements = [...this.settlements.filter(st => !belongs(st)), ...fresh.settlements]
+    },
+
+    /** Recarrega só comissões, parcelas e divisões (a baixa de comissão mexe nelas). */
+    async refreshCommissions() {
+      const fresh = await useDb().loadCommissionTables()
+
+      this.commissions = fresh.commissions as unknown as Commission[]
+      this.commissionInstallments = fresh.installments as unknown as CommissionInstallment[]
+      this.commissionSplits = fresh.splits as unknown as CommissionSplit[]
+    },
+
     // ---- helpers -------------------------------------------------------------
 
     /** Recalcula o status "overdue" ⇆ "open" conforme a data de vencimento. */
@@ -567,8 +592,7 @@ export const useFinanceStore = defineStore('finance', {
       })
 
       Object.assign(p, saved)
-      this.transactions = await useDb().loadTransactions()
-      this.settlements = await useDb().loadSettlements()
+      await this.refreshLedgerFor({ payableId: id })
 
       // se esta conta é um repasse de comissão, marca o split vinculado como pago
       const split = this.commissionSplits.find(s => s.payableId === id)
@@ -591,8 +615,7 @@ export const useFinanceStore = defineStore('finance', {
       const saved = await useDb().reopenPayable(id, reason)
 
       Object.assign(target, saved)
-      this.transactions = await useDb().loadTransactions()
-      this.settlements = await useDb().loadSettlements()
+      await this.refreshLedgerFor({ payableId: id })
 
       const split = this.commissionSplits.find(s => s.payableId === id)
       if (split)
@@ -642,10 +665,8 @@ export const useFinanceStore = defineStore('finance', {
         this.receivables[index] = displaySaved
       else
         this.receivables.unshift(displaySaved)
-      if (options.initialReceipt) {
-        this.transactions = await useDb().loadTransactions()
-        this.settlements = await useDb().loadSettlements()
-      }
+      if (options.initialReceipt)
+        await this.refreshLedgerFor({ receivableId: saved.id })
 
       if (isNew && saved.invoiceRule === 'immediate')
         await this.createInvoiceFromReceivable(saved.id, false)
@@ -687,14 +708,12 @@ export const useFinanceStore = defineStore('finance', {
       const saved = await useDb().settleReceivable(id, receipt)
 
       Object.assign(r, saved)
-      this.transactions = await useDb().loadTransactions()
-      this.settlements = await useDb().loadSettlements()
+      await this.refreshLedgerFor({ receivableId: id })
 
       // O RPC atualiza também a parcela e o status da comissão.
       if (r.commissionInstallmentId) {
-        const refreshed = await loadAppData()
-        if (refreshed)
-          this.hydrate(refreshed.finance)
+        // A baixa atualiza a parcela e o status da comissão: só essas tabelas.
+        await this.refreshCommissions()
       }
 
       // regra "ao receber": emite NFS-e na baixa
@@ -717,13 +736,11 @@ export const useFinanceStore = defineStore('finance', {
       const target = this.receivables.find(r => r.id === settlement.receivableId)
       if (target)
         Object.assign(target, saved)
-      this.transactions = await useDb().loadTransactions()
-      this.settlements = await useDb().loadSettlements()
+      await this.refreshLedgerFor({ receivableId: settlement.receivableId })
 
       if (saved.commissionInstallmentId) {
-        const refreshed = await loadAppData()
-        if (refreshed)
-          this.hydrate(refreshed.finance)
+        // A baixa atualiza a parcela e o status da comissão: só essas tabelas.
+        await this.refreshCommissions()
       }
 
       this.logAudit('reverse', 'receivable', `Estorno de recebimento: ${saved.description} — ${formatBRL(settlement.amount)}`, saved.id)
@@ -742,13 +759,11 @@ export const useFinanceStore = defineStore('finance', {
       const saved = await useDb().reopenReceivable(id, reason)
 
       Object.assign(target, saved)
-      this.transactions = await useDb().loadTransactions()
-      this.settlements = await useDb().loadSettlements()
+      await this.refreshLedgerFor({ receivableId: id })
 
       if (saved.commissionInstallmentId) {
-        const refreshed = await loadAppData()
-        if (refreshed)
-          this.hydrate(refreshed.finance)
+        // A baixa atualiza a parcela e o status da comissão: só essas tabelas.
+        await this.refreshCommissions()
       }
 
       this.logAudit('reverse', 'receivable', `Reabertura de recebimento: ${saved.description} — ${formatBRL(reversedAmount)}`, saved.id)
@@ -811,7 +826,7 @@ export const useFinanceStore = defineStore('finance', {
         return
       const transferId = await useDb().registerAccountTransfer(input)
 
-      this.transactions = await useDb().loadTransactions()
+      await this.refreshLedgerFor({ transferId })
 
       const description = input.fromAccount && input.toAccount
         ? `Transferência ${input.fromAccount} → ${input.toAccount}`
@@ -826,7 +841,7 @@ export const useFinanceStore = defineStore('finance', {
       if (!useAppStore().canManageFinance)
         return
       await useDb().deleteAccountTransfer(transferId)
-      this.transactions = await useDb().loadTransactions()
+      this.transactions = this.transactions.filter(t => t.transferId !== transferId)
       this.logAudit('delete', 'transaction', 'Transferência entre contas excluída', transferId)
 
       return transferId
