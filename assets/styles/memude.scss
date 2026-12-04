@@ -159,6 +159,34 @@ h3,
   border-color: rgb(var(--v-theme-grey-200)) !important;
 }
 
+// Texto longo quebra linha; números, datas e ações nunca quebram. Assim Valor
+// e Status cabem na tela de 1280 px sem rolar a tabela para o lado.
+.v-data-table .v-data-table__td {
+  white-space: normal;
+}
+
+.v-data-table .v-data-table__td:first-child {
+  min-inline-size: 11rem;
+}
+
+// Valores em R$ usam espaço não separável (Intl), então o número nunca se
+// separa do símbolo; só a linha de apoio (ex.: "Restante") desce.
+.v-data-table .v-data-table__td.v-data-table-column--align-end {
+  font-variant-numeric: tabular-nums;
+}
+
+// Botões de ícone nas linhas com 32 px, como no Connect (no celular, 44 px).
+@media (min-width: 600px) {
+  .v-data-table .v-data-table__td .v-btn--icon.v-btn--density-default {
+    block-size: 32px;
+    inline-size: 32px;
+  }
+
+  .v-data-table .v-data-table__td .v-btn--icon .v-icon {
+    font-size: 18px;
+  }
+}
+
 .v-data-table .v-data-table__tr:hover > td,
 .v-table--hover > .v-table__wrapper > table > tbody > tr:hover > td {
   background: rgba(var(--v-theme-muted), 0.6);
@@ -282,6 +310,14 @@ h3,
   .v-btn.v-btn--icon {
     block-size: 2.75rem !important;
     inline-size: 2.75rem !important;
+  }
+
+  // Barras de filtro empilham: cada campo ocupa a linha inteira.
+  .app-shell__page .v-card-text.d-flex.flex-wrap > .v-input,
+  .app-shell__page .v-card-text.d-flex.flex-wrap > .v-field,
+  .app-shell__page .v-card-text.d-flex.flex-wrap > .v-btn-toggle {
+    flex: 1 1 100%;
+    max-inline-size: 100% !important;
   }
 
   // Cabeçalho de cartão: título em cima, ações embaixo.

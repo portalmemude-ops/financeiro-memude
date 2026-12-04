@@ -64,3 +64,18 @@ export function isPayablePending(payable: Pick<Payable, 'status'>): boolean {
 export function isPastDue(item: { status: string; dueDate: string }, today = todayISO()): boolean {
   return ['open', 'partial', 'overdue'].includes(item.status) && item.dueDate.slice(0, 10) < today
 }
+
+/**
+ * Ordem da lista do dia a dia: primeiro o que ainda exige ação (vencidos e
+ * próximos vencimentos, do mais antigo ao mais novo), depois o que já foi
+ * baixado ou cancelado, do mais recente ao mais antigo.
+ */
+export function compareByUrgency(a: { status: string; dueDate: string }, b: { status: string; dueDate: string }): number {
+  const pending = (item: { status: string }) => ['open', 'partial', 'overdue'].includes(item.status)
+  const pa = pending(a)
+  const pb = pending(b)
+  if (pa !== pb)
+    return pa ? -1 : 1
+
+  return pa ? a.dueDate.localeCompare(b.dueDate) : b.dueDate.localeCompare(a.dueDate)
+}

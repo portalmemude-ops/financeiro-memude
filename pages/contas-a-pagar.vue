@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useFinanceStore } from '@/stores/finance'
 import { useAppStore } from '@/stores/app'
+import { compareByUrgency } from '@/utils/financeLedger'
 import { inMonth } from '@/utils/dateFilter'
 import type { Payable } from '@/types/finance'
 import type { SettleConfirm } from '@/components/SettleDialog.vue'
@@ -28,7 +29,7 @@ const filtered = computed(() => finance.companyPayables.filter(p => {
   const okMonth = inMonth(p.dueDate, monthFilter.value)
 
   return okSearch && okStatus && okCC && okMonth
-}).sort((a, b) => a.dueDate.localeCompare(b.dueDate)))
+}).sort(compareByUrgency))
 
 // Em aberto = pendente e ainda no prazo; vencida = pendente com prazo passado
 // (inclui conta paga em parte). Os totais somam o que ainda falta pagar.

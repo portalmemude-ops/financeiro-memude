@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useFinanceStore } from '@/stores/finance'
 import { useAppStore } from '@/stores/app'
+import { compareByUrgency } from '@/utils/financeLedger'
 import { inMonth } from '@/utils/dateFilter'
 import type { ExternalInvoiceInput, ReceiptInput, ReceiptMethod, Receivable, Settlement } from '@/types/finance'
 
@@ -28,7 +29,7 @@ const filtered = computed(() => finance.companyReceivables.filter(r => {
   const okMonth = inMonth(r.dueDate, monthFilter.value)
 
   return okSearch && okStatus && okRule && okMonth
-}).sort((a, b) => a.dueDate.localeCompare(b.dueDate)))
+}).sort(compareByUrgency))
 
 const open = computed(() => finance.companyReceivables.filter(r => isReceivablePending(r)))
 const overdue = computed(() => finance.companyReceivables.filter(r => isReceivablePending(r) && daysUntil(r.dueDate) < 0))
@@ -572,20 +573,17 @@ async function doReverse() {
         </template>
         <template #item.actions="{ item }">
           <div class="d-flex justify-end">
-            <VBtn
+            <IconBtn
               v-if="app.canManageFinance && isReceivablePending(item)"
               color="success"
-              variant="tonal"
-              size="small"
-              class="me-1"
+              aria-label="Registrar recebimento"
               @click="openReceive(item)"
             >
-              <VIcon
-                start
-                icon="lucide-check-check"
-              />
-              Receber
-            </VBtn>
+              <VIcon icon="lucide-check-check" />
+              <VTooltip activator="parent">
+                Registrar recebimento
+              </VTooltip>
+            </IconBtn>
             <IconBtn
               v-if="app.canManageFinance && activeReceipts(item.id).length"
               color="warning"

@@ -311,7 +311,7 @@ $font-family-custom: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", 
   $table-header-font-weight: 700 !default,
   $table-color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)) !default,
   $table-font-size: 14px !default,
-  $table-column-padding: 0 16px !default,
+  $table-column-padding: 0 12px !default,
 
   // 👉 Radio
   $radio-group-label-selection-group-padding-inline: 0 !default,

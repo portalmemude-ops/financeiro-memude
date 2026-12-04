@@ -85,11 +85,12 @@ const homePath = computed(() => app.isBroker ? '/portal-corretor' : '/dashboard'
     </VAppBar>
 
     <VNavigationDrawer
-      v-model="drawer"
+      :model-value="isDesktop || drawer"
       :permanent="isDesktop"
       :temporary="!isDesktop"
       :width="isDesktop ? 240 : 288"
       class="app-shell__drawer"
+      @update:model-value="drawer = $event"
     >
       <div
         v-if="!isDesktop"
@@ -213,6 +214,12 @@ const homePath = computed(() => app.isBroker ? '/portal-corretor' : '/dashboard'
 @media (max-width: 599.98px) {
   .app-brand__logo {
     block-size: 28px;
+  }
+
+  // No celular o cabeçalho mostra só o símbolo do logo (como no Connect).
+  .app-shell__bar .app-brand__divider,
+  .app-shell__bar .app-brand__label {
+    display: none;
   }
 
   .app-shell__bar-inner {
