@@ -54,6 +54,12 @@ export function useFinanceMetrics() {
     finance.companyReceivables.filter(r => isReceivablePending(r) && daysUntil(r.dueDate) >= 0 && daysUntil(r.dueDate) <= 7),
   )
 
+  // 👉 A receber nos próximos 30 dias (ainda não vencidos), para o painel:
+  // recebimentos de comissão costumam ter prazo maior que uma semana.
+  const monthReceivables = computed(() =>
+    finance.companyReceivables.filter(r => isReceivablePending(r) && daysUntil(r.dueDate) >= 0 && daysUntil(r.dueDate) <= 30),
+  )
+
   // Inclui conta paga em parte com vencimento passado (antes ficava de fora).
   const overduePayables = computed(() => finance.companyPayables.filter(p => isPastDue(p)))
 
@@ -174,6 +180,7 @@ export function useFinanceMetrics() {
     realized,
     weekPayables,
     weekReceivables,
+    monthReceivables,
     overduePayables,
     overdueReceivables,
     cashFlow30d,

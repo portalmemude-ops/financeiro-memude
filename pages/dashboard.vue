@@ -28,7 +28,7 @@ const totalExpense = computed(() => finance.companyTransactions.reduce((sum, tra
 const kpis = computed(() => [
   { title: 'Resultado do mês', value: formatBRL(m.realized.value.balance), icon: 'lucide-wallet', color: m.realized.value.balance >= 0 ? 'success' : 'error', subtitle: `Entradas ${formatBRLCompact(m.realized.value.income)} · Saídas ${formatBRLCompact(m.realized.value.expense)}` },
   { title: 'A pagar (7 dias)', value: formatBRL(m.sum(m.weekPayables.value)), icon: 'lucide-circle-arrow-up', color: 'warning', subtitle: `${m.weekPayables.value.length} conta(s) vencendo` },
-  { title: 'A receber (7 dias)', value: formatBRL(m.sumReceivables(m.weekReceivables.value)), icon: 'lucide-circle-arrow-down', color: 'info', subtitle: `${m.weekReceivables.value.length} conta(s) a receber` },
+  { title: 'A receber (30 dias)', value: formatBRL(m.sumReceivables(m.monthReceivables.value)), icon: 'lucide-circle-arrow-down', color: 'info', subtitle: `${m.monthReceivables.value.length} conta(s) a receber` },
   { title: 'A receber em atraso', value: formatBRL(m.sumReceivables(m.overdueReceivables.value)), icon: 'lucide-circle-alert', color: m.overdueReceivables.value.length ? 'error' : 'success', subtitle: `${m.overdueReceivables.value.length} título(s) vencido(s)` },
 ])
 
