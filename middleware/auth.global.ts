@@ -17,10 +17,11 @@ export default defineNuxtRouteMiddleware(async to => {
 
   // Verificação em duas etapas ativada e código ainda não digitado nesta
   // sessão: só a tela de login (etapa do código) fica acessível.
+  const nuxtApp = useNuxtApp()
   const pending = await pendingMfaFactor().catch(() => null)
   if (pending)
-    return to.path === '/login' ? undefined : navigateTo('/login')
+    return to.path === '/login' ? undefined : nuxtApp.runWithContext(() => navigateTo('/login'))
 
   if (publicPages.has(to.path) && to.path !== '/aceitar-convite')
-    return navigateTo('/dashboard')
+    return nuxtApp.runWithContext(() => navigateTo('/dashboard'))
 })

@@ -20,11 +20,15 @@ export interface MfaEnrollment {
   secret: string
 }
 
-const auth = () => useSupabaseClient().auth
+type AuthClient = ReturnType<typeof useSupabaseClient>['auth']
+
+// O cliente é pego ANTES de qualquer await: depois dele o Nuxt perde o
+// contexto e useSupabaseClient() falharia.
+const authClient = (): AuthClient => useSupabaseClient().auth
 
 /** Fatores TOTP do usuário logado. */
-export async function listTotpFactors(): Promise<MfaFactor[]> {
-  const { data, error } = await auth().mfa.listFactors()
+export async function listTotpFactors(auth: AuthClient = authClient()): Promise<MfaFactor[]> {
+  const { data, error } = await auth.mfa.listFactors()
   if (error)
     throw error
 
@@ -33,14 +37,16 @@ export async function listTotpFactors(): Promise<MfaFactor[]> {
 
 /** Inicia a ativação: devolve o QR Code (imagem) e a chave para digitar à mão. */
 export async function startTotpEnrollment(): Promise<MfaEnrollment> {
+  const auth = authClient()
+
   // Cadastro pela metade (QR lido mas código não confirmado) atrapalha uma
   // nova tentativa: remove os não verificados antes de começar.
-  for (const factor of await listTotpFactors()) {
+  for (const factor of await listTotpFactors(auth)) {
     if (factor.status !== 'verified')
-      await auth().mfa.unenroll({ factorId: factor.id })
+      await auth.mfa.unenroll({ factorId: factor.id })
   }
 
-  const { data, error } = await auth().mfa.enroll({ factorType: 'totp', friendlyName: `MeMude Financeiro ${new Date().toLocaleDateString('pt-BR')}` })
+  const { data, error } = await auth.mfa.enroll({ factorType: 'totp', friendlyName: `MeMude Financeiro ${new Date().toLocaleDateString('pt-BR')}` })
   if (error)
     throw error
 
@@ -49,14 +55,14 @@ export async function startTotpEnrollment(): Promise<MfaEnrollment> {
 
 /** Confirma um código do aplicativo para o fator informado (ativação ou login). */
 export async function verifyTotp(factorId: string, code: string) {
-  const { error } = await auth().mfa.challengeAndVerify({ factorId, code: code.replace(/\D/g, '') })
+  const { error } = await authClient().mfa.challengeAndVerify({ factorId, code: code.replace(/\D/g, '') })
   if (error)
     throw new Error('Código inválido ou expirado. Confira o horário do celular e tente o código atual.')
 }
 
 /** Desativa a verificação (exige sessão já confirmada com código). */
 export async function removeTotp(factorId: string) {
-  const { error } = await auth().mfa.unenroll({ factorId })
+  const { error } = await authClient().mfa.unenroll({ factorId })
   if (error)
     throw error
 }
@@ -66,10 +72,11 @@ export async function removeTotp(factorId: string) {
  * devolve o fator a confirmar; senão, null.
  */
 export async function pendingMfaFactor(): Promise<string | null> {
-  const { data, error } = await auth().mfa.getAuthenticatorAssuranceLevel()
+  const auth = authClient()
+  const { data, error } = await auth.mfa.getAuthenticatorAssuranceLevel()
   if (error || !data || data.nextLevel !== 'aal2' || data.currentLevel === 'aal2')
     return null
-  const verified = (await listTotpFactors()).find(f => f.status === 'verified')
+  const verified = (await listTotpFactors(auth)).find(f => f.status === 'verified')
 
   return verified?.id ?? null
 }
