@@ -35,8 +35,8 @@ const close = () => emit('update:modelValue', false)
       <VCardText>{{ message }}</VCardText>
       <VCardText class="d-flex justify-end gap-3 pt-0">
         <VBtn
-          variant="tonal"
-          color="secondary"
+          variant="outlined"
+          color="default"
           @click="close"
         >
           Cancelar

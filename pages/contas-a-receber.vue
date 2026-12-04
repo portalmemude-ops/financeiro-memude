@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useFinanceStore } from '@/stores/finance'
 import { useAppStore } from '@/stores/app'
+import { compareByUrgency } from '@/utils/financeLedger'
 import { inMonth } from '@/utils/dateFilter'
 import type { ExternalInvoiceInput, ReceiptInput, ReceiptMethod, Receivable, Settlement } from '@/types/finance'
 
@@ -28,7 +29,7 @@ const filtered = computed(() => finance.companyReceivables.filter(r => {
   const okMonth = inMonth(r.dueDate, monthFilter.value)
 
   return okSearch && okStatus && okRule && okMonth
-}).sort((a, b) => a.dueDate.localeCompare(b.dueDate)))
+}).sort(compareByUrgency))
 
 const open = computed(() => finance.companyReceivables.filter(r => isReceivablePending(r)))
 const overdue = computed(() => finance.companyReceivables.filter(r => isReceivablePending(r) && daysUntil(r.dueDate) < 0))
@@ -84,18 +85,16 @@ const externalInvoice = ref<ExternalInvoiceInput>(newExternalInvoice())
 const invoiceFileRef = ref<{ upload: (entityId?: string) => Promise<string | undefined>; hasPendingFile: () => boolean } | null>(null)
 const saving = ref(false)
 const actionLoading = ref(false)
-const snackbar = ref(false)
-const snackbarText = ref('')
-const snackbarColor = ref<'success' | 'error'>('success')
+const notify = useNotify()
 
 const receiptMethodItems = Object.entries(receiptMethodLabels).map(([value, title]) => ({ title, value }))
 
 function newReceipt(amount = 0): ReceiptInput {
   return {
     amount,
-    receivedAt: new Date().toISOString().slice(0, 16),
+    receivedAt: localDateTimeInput(),
     method: 'pix',
-    account: '',
+    account: 'Conta MeMude',
     proofUrl: '',
     notes: '',
     requestId: crypto.randomUUID(),
@@ -105,16 +104,14 @@ function newReceipt(amount = 0): ReceiptInput {
 function newExternalInvoice(): ExternalInvoiceInput {
   return {
     number: '',
-    issuedAt: new Date().toISOString().slice(0, 10),
+    issuedAt: todayISO(),
     documentUrl: '',
     environment: 'producao',
   }
 }
 
 function showMessage(text: string, color: 'success' | 'error' = 'success') {
-  snackbarText.value = text
-  snackbarColor.value = color
-  snackbar.value = true
+  notify.show(text, color)
 }
 
 function openNew() {
@@ -129,6 +126,18 @@ function openNew() {
   externalInvoice.value = newExternalInvoice()
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (app.canManageFinance)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
+
 function openEdit(r: Receivable) {
   editing.value = structuredClone(toRaw(r))
   originalReceivedAmount.value = r.receivedAmount ?? 0
@@ -145,7 +154,7 @@ function openEdit(r: Receivable) {
 
   externalInvoice.value = {
     number: invoice?.invoiceNumber ?? '',
-    issuedAt: invoice?.issuedAt?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+    issuedAt: invoice?.issuedAt?.slice(0, 10) ?? todayISO(),
     documentUrl: invoice?.pdfUrl,
     environment: invoice?.environment ?? 'producao',
   }
@@ -176,7 +185,7 @@ async function save() {
   try {
     if (initialSituation.value === 'received') {
       initialReceipt.value.amount = Number(editing.value.amount ?? 0)
-      initialReceipt.value.receivedAt = new Date(initialReceipt.value.receivedAt).toISOString()
+      initialReceipt.value.receivedAt = localInputToISO(initialReceipt.value.receivedAt)
     }
 
     const isManualInvoice = editing.value.invoiceRule === 'manual'
@@ -240,9 +249,9 @@ const recvRequestId = ref('')
 function openReceive(r: Receivable) {
   recvTarget.value = r
   recvAmount.value = receivableOutstanding(r)
-  recvDate.value = new Date().toISOString().slice(0, 16)
+  recvDate.value = localDateTimeInput()
   recvMethod.value = 'pix'
-  recvAccount.value = ''
+  recvAccount.value = r.account || 'Conta MeMude'
   recvNotes.value = ''
   recvRequestId.value = crypto.randomUUID()
   recvProof.value = ''
@@ -256,7 +265,7 @@ async function doReceive() {
   try {
     await finance.receiveReceivable(recvTarget.value.id, {
       amount: recvAmount.value,
-      receivedAt: new Date(recvDate.value).toISOString(),
+      receivedAt: localInputToISO(recvDate.value),
       method: recvMethod.value,
       account: recvAccount.value || undefined,
       proofUrl: recvProof.value || undefined,
@@ -367,12 +376,12 @@ async function doReverse() {
     <AppPageHeader
       title="Contas a Receber"
       subtitle="Recebíveis, regras de NFS-e e baixas"
-      icon="ri-arrow-down-circle-line"
+      icon="lucide-circle-arrow-down"
     >
       <template #actions>
         <VBtn
           v-if="app.canManageFinance"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Nova conta
@@ -389,7 +398,7 @@ async function doReverse() {
         <KpiCard
           title="A receber (aberto)"
           :value="formatBRL(sumOutstanding(open))"
-          icon="ri-time-line"
+          icon="lucide-clock"
           color="info"
           :subtitle="`${open.length} título(s)`"
         />
@@ -402,7 +411,7 @@ async function doReverse() {
         <KpiCard
           title="Inadimplência"
           :value="formatBRL(sumOutstanding(overdue))"
-          icon="ri-error-warning-line"
+          icon="lucide-circle-alert"
           color="error"
           :subtitle="`${overdue.length} vencido(s)`"
         />
@@ -415,7 +424,7 @@ async function doReverse() {
         <KpiCard
           title="Recebido no mês"
           :value="formatBRL(receivedThisMonth)"
-          icon="ri-checkbox-circle-line"
+          icon="lucide-circle-check"
           color="success"
           subtitle="Regime de caixa realizado"
         />
@@ -428,7 +437,7 @@ async function doReverse() {
         <KpiCard
           title="Valor nominal cadastrado"
           :value="formatBRL(sumNominal(registered))"
-          icon="ri-stack-line"
+          icon="lucide-layers"
           color="primary"
           :subtitle="`${registered.length} lançamento(s)`"
         />
@@ -441,7 +450,7 @@ async function doReverse() {
           v-model="search"
           aria-label="Buscar descrição ou cliente"
           placeholder="Buscar descrição/cliente"
-          prepend-inner-icon="ri-search-line"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 280px;"
           clearable
@@ -524,8 +533,7 @@ async function doReverse() {
         <template #item.invoiceRule="{ item }">
           <VChip
             size="small"
-            label
-            color="secondary"
+            color="primary"
           >
             {{ invoiceRuleLabels[item.invoiceRule] }}
           </VChip>
@@ -537,7 +545,7 @@ async function doReverse() {
             class="ms-1"
           >
             <VIcon
-              icon="ri-file-text-line"
+              icon="lucide-file-text"
               size="18"
               color="success"
             />
@@ -547,7 +555,7 @@ async function doReverse() {
           </a>
           <VIcon
             v-else-if="invoiceOf(item.id)"
-            icon="ri-file-text-line"
+            icon="lucide-file-text"
             size="18"
             class="ms-1"
             color="success"
@@ -565,27 +573,24 @@ async function doReverse() {
         </template>
         <template #item.actions="{ item }">
           <div class="d-flex justify-end">
-            <VBtn
+            <IconBtn
               v-if="app.canManageFinance && isReceivablePending(item)"
               color="success"
-              variant="tonal"
-              size="small"
-              class="me-1"
+              aria-label="Registrar recebimento"
               @click="openReceive(item)"
             >
-              <VIcon
-                start
-                icon="ri-check-double-line"
-              />
-              Receber
-            </VBtn>
+              <VIcon icon="lucide-check-check" />
+              <VTooltip activator="parent">
+                Registrar recebimento
+              </VTooltip>
+            </IconBtn>
             <IconBtn
               v-if="app.canManageFinance && activeReceipts(item.id).length"
               color="warning"
               aria-label="Estornar recebimento"
               @click="openReverse(item)"
             >
-              <VIcon icon="ri-arrow-go-back-line" />
+              <VIcon icon="lucide-undo-2" />
               <VTooltip activator="parent">
                 Estornar último recebimento
               </VTooltip>
@@ -596,7 +601,7 @@ async function doReverse() {
               aria-label="Editar conta"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar conta
               </VTooltip>
@@ -607,18 +612,18 @@ async function doReverse() {
               aria-label="Cancelar conta"
               @click="askCancel(item)"
             >
-              <VIcon icon="ri-close-circle-line" />
+              <VIcon icon="lucide-circle-x" />
               <VTooltip activator="parent">
                 Cancelar conta
               </VTooltip>
             </IconBtn>
             <IconBtn
-              v-if="app.canManageFinance"
+              v-if="app.canAdmin"
               color="error"
               aria-label="Excluir conta permanentemente"
               @click="askDelete(item)"
             >
-              <VIcon icon="ri-delete-bin-line" />
+              <VIcon icon="lucide-trash-2" />
               <VTooltip activator="parent">
                 Excluir permanentemente
               </VTooltip>
@@ -965,8 +970,8 @@ async function doReverse() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar
@@ -1045,8 +1050,8 @@ async function doReverse() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="recvDialog = false"
           >
             Cancelar
@@ -1091,8 +1096,8 @@ async function doReverse() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="reverseDialog = false"
           >
             Voltar
@@ -1126,13 +1131,5 @@ async function doReverse() {
       confirm-color="error"
       @confirm="doDelete"
     />
-
-    <VSnackbar
-      v-model="snackbar"
-      :color="snackbarColor"
-      timeout="5000"
-    >
-      {{ snackbarText }}
-    </VSnackbar>
   </div>
 </template>

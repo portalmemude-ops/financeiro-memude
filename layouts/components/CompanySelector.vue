@@ -4,17 +4,18 @@ import { useAppStore } from '@/stores/app'
 
 const appStore = useAppStore()
 const { xs } = useDisplay()
-const companyIcon = computed(() => appStore.isRealEstate ? 'ri-building-line' : 'ri-megaphone-line')
+const companyIcon = computed(() => appStore.isRealEstate ? 'lucide-building' : 'lucide-megaphone')
 </script>
 
 <template>
   <VBtn
-    variant="tonal"
+    variant="outlined"
     color="default"
+    size="small"
     class="company-selector text-none"
     :icon="xs"
     :prepend-icon="xs ? undefined : companyIcon"
-    :append-icon="xs || appStore.availableCompanies.length === 1 ? undefined : 'ri-arrow-down-s-line'"
+    :append-icon="xs || appStore.availableCompanies.length === 1 ? undefined : 'lucide-chevron-down'"
     :aria-label="xs ? `Selecionar empresa. Atual: ${appStore.currentCompany.tradeName}` : undefined"
   >
     <VIcon
@@ -47,7 +48,7 @@ const companyIcon = computed(() => appStore.isRealEstate ? 'ri-building-line' : 
               variant="tonal"
               :color="company.logoColor"
             >
-              <VIcon :icon="company.type === 'real_estate' ? 'ri-building-line' : 'ri-megaphone-line'" />
+              <VIcon :icon="company.type === 'real_estate' ? 'lucide-building' : 'lucide-megaphone'" />
             </VAvatar>
           </template>
           <VListItemTitle class="font-weight-medium">
@@ -57,7 +58,7 @@ const companyIcon = computed(() => appStore.isRealEstate ? 'ri-building-line' : 
           <template #append>
             <VIcon
               v-if="company.id === appStore.currentCompanyId"
-              icon="ri-check-line"
+              icon="lucide-check"
               color="primary"
             />
           </template>

@@ -11,13 +11,20 @@ export default defineNuxtConfig({
 
       meta: [
         { name: 'description', content: 'Gestão financeira do Portal MeMude.' },
-        { name: 'theme-color', content: '#422f91' },
+        { name: 'theme-color', content: '#422F91' },
         { property: 'og:title', content: 'MeMude Financeiro' },
         { property: 'og:description', content: 'Gestão financeira do Portal MeMude.' },
         { property: 'og:image', content: '/portal-memude-social.png' },
       ],
 
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+
+        // Plus Jakarta Sans, a mesma fonte do MeMude Connect.
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap' },
+      ],
     },
   },
 
@@ -32,13 +39,19 @@ export default defineNuxtConfig({
     coreApiSecret: process.env.CORE_API_SECRET,
     coreWebhookSecret: process.env.CORE_WEBHOOK_SECRET,
     integrationSyncSecret: process.env.INTEGRATION_SYNC_SECRET,
+
+    // Endereço público fixo (convites, OAuth do Google, checagem de origem).
+    // Nunca derivado do Host da requisição. Sobrescreva com NUXT_APP_URL.
+    appUrl: process.env.NUXT_APP_URL || 'https://financas.memudecore.com.br',
     public: {
       coreAppUrl: process.env.NUXT_PUBLIC_CORE_APP_URL || 'https://core.memudecore.com.br',
     },
   },
 
+  // DevTools desligado: o override de segurança do simple-git (v4) quebra o
+  // módulo do DevTools no `nuxt dev`, e ele não é necessário para operar.
   devtools: {
-    enabled: process.env.NODE_ENV !== 'production',
+    enabled: false,
   },
 
   css: [
@@ -50,22 +63,12 @@ export default defineNuxtConfig({
 
   components: {
     dirs: [{
-      path: '@/@core/components',
-      pathPrefix: false,
-    }, {
-      path: '~/components/global',
-      global: true,
-    }, {
       path: '~/components',
       pathPrefix: false,
     }],
   },
 
   plugins: ['@/plugins/vuetify/index.ts', '@/plugins/iconify/index.ts'],
-
-  imports: {
-    dirs: ['./@core/utils', './@core/composable/', './plugins/*/composables/*'],
-  },
 
   hooks: {},
 
@@ -93,12 +96,6 @@ export default defineNuxtConfig({
   sourcemap: {
     server: false,
     client: false,
-  },
-
-  vue: {
-    compilerOptions: {
-      isCustomElement: tag => tag === 'swiper-container' || tag === 'swiper-slide',
-    },
   },
 
   vite: {
@@ -140,7 +137,7 @@ export default defineNuxtConfig({
     transpile: ['vuetify'],
   },
 
-  modules: ['@vueuse/nuxt', '@nuxtjs/device', '@pinia/nuxt', '@nuxtjs/supabase'],
+  modules: ['@vueuse/nuxt', '@pinia/nuxt', '@nuxtjs/supabase'],
 
   // Supabase: desligamos o redirect automático do módulo — a proteção de rotas
   // é feita pelo middleware da própria aplicação (stores/app + auth guard).

@@ -223,6 +223,9 @@ export interface Receivable {
   status: ReceivableStatus
   receivedAt?: string
   receivedAmount?: number
+
+  /** Conta onde o dinheiro entrou (Conta MeMude). */
+  account?: string
   proofUrl?: string
   notes?: string
   createdAt: string

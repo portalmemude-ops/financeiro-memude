@@ -12,10 +12,10 @@ const tab = ref<'notifications' | 'rules'>('notifications')
 
 // 👉 Avatar por severidade
 const severityMeta: Record<AppNotification['severity'], { color: string; icon: string }> = {
-  success: { color: 'success', icon: 'ri-checkbox-circle-line' },
-  warning: { color: 'warning', icon: 'ri-alert-line' },
-  error: { color: 'error', icon: 'ri-error-warning-line' },
-  info: { color: 'info', icon: 'ri-information-line' },
+  success: { color: 'success', icon: 'lucide-circle-check' },
+  warning: { color: 'warning', icon: 'lucide-triangle-alert' },
+  error: { color: 'error', icon: 'lucide-circle-alert' },
+  info: { color: 'info', icon: 'lucide-info' },
 }
 
 function onClickNotification(n: AppNotification) {
@@ -54,13 +54,13 @@ function toggleChannel(rule: NotificationRule, channel: NotificationChannel) {
     <AppPageHeader
       title="Notificações"
       subtitle="Avisos do sistema e regras de disparo"
-      icon="ri-notification-3-line"
+      icon="lucide-bell"
     >
       <template #actions>
         <VBtn
           v-if="tab === 'notifications' && finance.unreadNotificationCount > 0"
           variant="tonal"
-          prepend-icon="ri-check-double-line"
+          prepend-icon="lucide-check-check"
           @click="finance.markAllNotificationsRead()"
         >
           Marcar todas como lidas
@@ -76,7 +76,7 @@ function toggleChannel(rule: NotificationRule, channel: NotificationChannel) {
         <VTab value="notifications">
           <VIcon
             start
-            icon="ri-notification-3-line"
+            icon="lucide-bell"
           />
           Notificações
           <VChip
@@ -91,7 +91,7 @@ function toggleChannel(rule: NotificationRule, channel: NotificationChannel) {
         <VTab value="rules">
           <VIcon
             start
-            icon="ri-settings-3-line"
+            icon="lucide-settings"
           />
           Regras de notificação
         </VTab>
@@ -134,10 +134,7 @@ function toggleChannel(rule: NotificationRule, channel: NotificationChannel) {
                   {{ n.message }}
                 </VListItemSubtitle>
                 <div class="notification-list-item__meta d-flex align-center flex-wrap gap-2 mt-2">
-                  <VChip
-                    size="x-small"
-                    label
-                  >
+                  <VChip size="x-small">
                     {{ channelLabels[n.channel] }}
                   </VChip>
                   <span class="text-caption text-disabled">
@@ -180,7 +177,6 @@ function toggleChannel(rule: NotificationRule, channel: NotificationChannel) {
                   v-for="channel in allChannels"
                   :key="channel"
                   size="small"
-                  label
                   :color="item.channels.includes(channel) ? 'primary' : undefined"
                   :variant="item.channels.includes(channel) ? 'flat' : 'outlined'"
                   :disabled="app.isReadOnly"

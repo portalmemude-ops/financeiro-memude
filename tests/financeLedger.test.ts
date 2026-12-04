@@ -1,5 +1,8 @@
 import {
+  compareByUrgency,
+  isPastDue,
   isReceivablePending,
+  payableOutstanding,
   receivableOutstanding,
   transactionEffect,
   transactionExpense,
@@ -56,6 +59,20 @@ assert('despesa fora do resultado não entra no DRE', transactionExpense({ type:
 assert('lançamento marcado como do resultado continua contando', transactionIncome({ type: 'income', amount: 5000, inResult: true }) === 5000)
 assert('lançamento antigo sem a marca continua contando', transactionIncome({ type: 'income', amount: 5000 }) === 5000)
 assert('transferência ignora a marca de resultado', transactionIncome({ type: 'income', amount: 300, isTransfer: true, inResult: true }) === 0)
+
+assert('conta a pagar parcial: resta só o que falta', payableOutstanding({ amount: 1000, paidAmount: 999.9 }) === 0.1)
+assert('parcial com prazo passado é vencida', isPastDue({ status: 'partial', dueDate: '2026-01-10' }, '2026-02-01'))
+assert('paga nunca é vencida', !isPastDue({ status: 'paid', dueDate: '2026-01-10' }, '2026-02-01'))
+assert('vence hoje ainda não é vencida', !isPastDue({ status: 'open', dueDate: '2026-02-01' }, '2026-02-01'))
+
+const ordered = [
+  { status: 'paid', dueDate: '2026-01-01' },
+  { status: 'open', dueDate: '2026-03-01' },
+  { status: 'paid', dueDate: '2026-02-01' },
+  { status: 'partial', dueDate: '2026-01-15' },
+].sort(compareByUrgency).map(x => `${x.status}@${x.dueDate}`).join(',')
+
+assert('pendentes primeiro (mais antigo antes), depois baixados (mais recente antes)', ordered === 'partial@2026-01-15,open@2026-03-01,paid@2026-02-01,paid@2026-01-01')
 
 console.log(`\nFinance ledger: ${passed} passaram, ${failed} falharam.`)
 if (failed > 0)

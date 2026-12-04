@@ -3,6 +3,7 @@ import { useTheme } from 'vuetify'
 import { hexToRgb } from '@layouts/utils'
 import { useFinanceStore } from '@/stores/finance'
 import { useAppStore } from '@/stores/app'
+import type { Receivable } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
@@ -13,10 +14,12 @@ useHead({ title: 'Relatórios' })
 const tab = ref('dre')
 
 // 👉 Período
-const yearStart = new Date(new Date().getFullYear(), 0, 1).toISOString().slice(0, 10)
-const from = ref(yearStart)
+const from = ref(`${new Date().getFullYear()}-01-01`)
 const to = ref(todayISO())
 const inRange = (iso?: string) => !!iso && iso.slice(0, 10) >= from.value && iso.slice(0, 10) <= to.value
+
+// período no nome do arquivo exportado (dre_2026-01-01_2026-12-03.csv)
+const fileName = (base: string, ext: string) => `${base}_${from.value}_${to.value}.${ext}`
 
 // 👉 Export CSV
 function exportCSV(filename: string, header: string[], lines: (string | number)[][]) {
@@ -66,28 +69,33 @@ function exportXLS(filename: string, sheet: string, header: string[], lines: (st
 
 // \uD83D\uDC49 Export PDF (via janela de impress\u00E3o do navegador)
 function printPDF(title: string, header: string[], lines: (string | number)[][]) {
-  const fmt = (v: string | number) => typeof v === 'number' ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v)
+  // Todo texto é escapado: descrições e nomes vêm do banco e do Core e nunca
+  // podem virar HTML ou script na janela de impressão.
+  const html = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c] as string))
+  const fmt = (v: string | number) => html(typeof v === 'number' ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v)
   const rows = lines.map(r => `<tr>${r.map((c, i) => `<td style="text-align:${typeof c === 'number' || i === r.length - 1 ? 'right' : 'left'}">${fmt(c)}</td>`).join('')}</tr>`).join('')
   const w = window.open('', '_blank')
   if (!w)
     return
-  w.document.write(`<html><head><title>${title}</title><style>
+  w.document.write(`<html><head><title>${html(title)}</title><style>
     body{font-family:Arial,sans-serif;padding:24px;color:#333}
     h1{font-size:18px} table{width:100%;border-collapse:collapse;font-size:12px}
     th,td{border:1px solid #ddd;padding:6px 8px} th{background:#f5f5f5;text-align:left}
-  </style></head><body><h1>${title}</h1><div>${app.currentCompany.tradeName} \u00B7 ${from.value} a ${to.value}</div>
-  <table><thead><tr>${header.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+  </style></head><body><h1>${html(title)}</h1><div>${html(app.currentCompany.tradeName)} \u00B7 ${html(formatDate(from.value))} a ${html(formatDate(to.value))}</div>
+  <table><thead><tr>${header.map(h => `<th>${html(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
   <script>window.onload=function(){window.print()}<\/script></body></html>`)
   w.document.close()
 }
 
 // ===== DRE =====
+// Agrupa pelo id da conta do plano, não pelo nome: duas contas com o mesmo
+// nome (ex.: "Outras despesas" em grupos diferentes) não podem se somar.
 const dre = computed(() => {
   const revenues = new Map<string, number>()
   const expenses = new Map<string, number>()
 
   finance.companyTransactions.filter(t => inRange(t.date)).forEach(transaction => {
-    const k = finance.accountName(finance.transactionCategoryId(transaction))
+    const k = finance.transactionCategoryId(transaction) ?? ''
     const revenue = transactionIncome(transaction)
     const expense = transactionExpense(transaction)
     if (revenue)
@@ -96,12 +104,22 @@ const dre = computed(() => {
       expenses.set(k, (expenses.get(k) ?? 0) + expense)
   })
 
-  const revRows = [...revenues.entries()].map(([name, value]) => ({ name, value }))
-  const expRows = [...expenses.entries()].map(([name, value]) => ({ name, value }))
-  const totalRev = revRows.reduce((s, x) => s + x.value, 0)
-  const totalExp = expRows.reduce((s, x) => s + x.value, 0)
+  const accounts = new Map(finance.companyChartAccounts.map(a => [a.id, a]))
 
-  return { revRows, expRows, totalRev, totalExp, result: totalRev - totalExp }
+  const toRows = (map: Map<string, number>) => [...map.entries()]
+    .map(([id, value]) => {
+      const account = accounts.get(id)
+
+      return { id, code: account?.code ?? '', name: account ? `${account.code} · ${account.name}` : 'Sem categoria', value: roundMoney(value) }
+    })
+    .sort((a, b) => (a.code || '~').localeCompare(b.code || '~', undefined, { numeric: true }))
+
+  const revRows = toRows(revenues)
+  const expRows = toRows(expenses)
+  const totalRev = sumMoney(revRows.map(x => x.value))
+  const totalExp = sumMoney(expRows.map(x => x.value))
+
+  return { revRows, expRows, totalRev, totalExp, result: subtractMoney(totalRev, totalExp) }
 })
 
 function exportDRE() {
@@ -114,7 +132,7 @@ function exportDRE() {
   dre.value.expRows.forEach(r => lines.push([r.name, r.value]))
   lines.push(['Total despesas', dre.value.totalExp])
   lines.push(['RESULTADO', dre.value.result])
-  exportCSV('dre.csv', ['Conta', 'Valor'], lines)
+  exportCSV(fileName('dre', 'csv'), ['Conta', 'Valor'], lines)
 }
 function dreRows(): (string | number)[][] {
   return [
@@ -155,7 +173,30 @@ function balanceteRows(): (string | number)[][] {
   ]
 }
 
-// ===== Aging =====
+// ===== Aging (posição na data "Até") =====
+// Dia local de um instante ISO ("2026-03-05T02:00Z" é 04/03 em Fortaleza).
+const dayOf = (iso: string) => iso.length <= 10 ? iso : localDateISO(new Date(iso))
+
+const daysBetween = (fromISO: string, toISO: string) => {
+  const [y1, m1, d1] = fromISO.slice(0, 10).split('-').map(Number)
+  const [y2, m2, d2] = toISO.slice(0, 10).split('-').map(Number)
+
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000)
+}
+
+/** Quanto do título já tinha entrado até a data (baixas menos estornos). */
+function receivedUntil(r: Receivable, asOf: string): number {
+  const receipts = finance.receiptsOf(r.id)
+
+  // títulos antigos sem baixas registradas: vale a data do recebimento
+  if (!receipts.length)
+    return !r.receivedAt || dayOf(r.receivedAt) <= asOf ? (r.receivedAmount ?? 0) : 0
+
+  return sumMoney(receipts
+    .filter(s => dayOf(s.settledAt) <= asOf)
+    .map(s => s.type === 'reversal' ? -s.amount : s.amount))
+}
+
 const aging = computed(() => {
   const buckets = [
     { label: '1–30 dias', min: 1, max: 30, items: [] as { desc: string; amount: number; days: number }[] },
@@ -164,40 +205,51 @@ const aging = computed(() => {
     { label: '90+ dias', min: 91, max: Number.POSITIVE_INFINITY, items: [] as { desc: string; amount: number; days: number }[] },
   ]
 
-  finance.companyReceivables.filter(r => isReceivablePending(r) && daysUntil(r.dueDate) < 0).forEach(r => {
-    const days = Math.abs(daysUntil(r.dueDate))
-    const b = buckets.find(x => days >= x.min && days <= x.max)
+  const asOf = to.value
 
-    b?.items.push({ desc: `${r.clientName ?? '—'} — ${r.description}`, amount: receivableOutstanding(r), days })
-  })
+  finance.companyReceivables
+    .filter(r => r.status !== 'cancelled' && r.dueDate < asOf)
+    .forEach(r => {
+      const amount = remainingMoney(r.amount, receivedUntil(r, asOf))
+      if (amount <= 0)
+        return
+      const days = daysBetween(r.dueDate, asOf)
+      const b = buckets.find(x => days >= x.min && days <= x.max)
 
-  return buckets.map(b => ({ ...b, total: b.items.reduce((s, i) => s + i.amount, 0) }))
+      b?.items.push({ desc: `${r.clientName ?? '—'} — ${r.description}`, amount, days })
+    })
+
+  return buckets.map(b => ({ ...b, total: sumMoney(b.items.map(i => i.amount)) }))
 })
 
 function exportAging() {
   const lines = aging.value.flatMap(b => b.items.map(i => [b.label, i.desc, i.days, i.amount]))
 
-  exportCSV('aging.csv', ['Faixa', 'Título', 'Dias', 'Valor'], lines)
+  exportCSV(`inadimplencia_${to.value}.csv`, ['Faixa', 'Título', 'Dias', 'Valor'], lines)
 }
 
-// ===== Comissões =====
-const commissionRows = computed(() => finance.companyCommissions.map(c => {
+// ===== Comissões (pela data da venda dentro do período) =====
+const commissionRows = computed(() => finance.companyCommissions.flatMap(c => {
   const sale = finance.saleById(c.saleId)
-  const received = finance.installmentsOf(c.id).filter(i => i.status === 'received').reduce((s, i) => s + i.amount, 0)
+  if (!inRange(sale?.saleDate ?? c.createdAt))
+    return []
+  const received = sumMoney(finance.installmentsOf(c.id).filter(i => i.status === 'received').map(i => i.amount))
 
-  return {
+  return [{
+    id: c.id,
     broker: finance.employeeName(sale?.brokerId),
     development: finance.developmentName(sale?.developmentId),
     buyer: sale?.buyerName ?? '—',
+    saleDate: sale?.saleDate ?? '',
     total: c.totalAmount,
     received,
     status: c.status,
-  }
+  }]
 }))
 
 function exportCommissions() {
-  exportCSV('comissoes.csv', ['Corretor', 'Empreendimento', 'Comprador', 'Total', 'Recebido', 'Status'],
-    commissionRows.value.map(c => [c.broker, c.development, c.buyer, c.total, c.received, commissionStatusMeta[c.status].label]))
+  exportCSV(fileName('comissoes', 'csv'), ['Corretor', 'Empreendimento', 'Comprador', 'Data da venda', 'Total', 'Recebido', 'Status'],
+    commissionRows.value.map(c => [c.broker, c.development, c.buyer, formatDate(c.saleDate), c.total, c.received, commissionStatusMeta[c.status].label]))
 }
 
 // ===== Centro de custo =====
@@ -210,28 +262,45 @@ const costCenterRows = computed(() => finance.companyCostCenters.map(cc => {
 }))
 
 function exportCostCenters() {
-  exportCSV('centros-de-custo.csv', ['Centro de custo', 'Receitas', 'Despesas', 'Resultado'],
+  exportCSV(fileName('centros-de-custo', 'csv'), ['Centro de custo', 'Receitas', 'Despesas', 'Resultado'],
     costCenterRows.value.map(c => [c.name, c.rev, c.exp, c.result]))
 }
 
-// ===== Comparativo mensal (6 meses) =====
-const comparison = computed(() => {
-  const months: { label: string; rev: number; exp: number }[] = []
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date()
+// ===== Comparativo mensal (meses do período, no máximo os 12 últimos) =====
+const MAX_COMPARISON_MONTHS = 12
 
-    d.setDate(1)
-    d.setMonth(d.getMonth() - i)
+const comparisonMonths = computed(() => {
+  const keys: string[] = []
+  if (!from.value || !to.value || from.value > to.value)
+    return { keys, truncated: false }
 
-    const key = d.toISOString().slice(0, 7)
-    const transactions = finance.companyTransactions.filter(t => t.date.slice(0, 7) === key)
-    const rev = transactions.reduce((sum, transaction) => sum + transactionIncome(transaction), 0)
-    const exp = transactions.reduce((sum, transaction) => sum + transactionExpense(transaction), 0)
-
-    months.push({ label: d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }), rev, exp })
+  let [y, m] = from.value.split('-').map(Number)
+  const [endY, endM] = to.value.split('-').map(Number)
+  while (y < endY || (y === endY && m <= endM)) {
+    keys.push(`${y}-${String(m).padStart(2, '0')}`)
+    m++
+    if (m > 12) {
+      m = 1
+      y++
+    }
   }
 
-  return months
+  return { keys: keys.slice(-MAX_COMPARISON_MONTHS), truncated: keys.length > MAX_COMPARISON_MONTHS }
+})
+
+const comparison = computed(() => {
+  const inPeriod = finance.companyTransactions.filter(t => inRange(t.date))
+
+  return comparisonMonths.value.keys.map(key => {
+    const transactions = inPeriod.filter(t => t.date.slice(0, 7) === key)
+    const [y, m] = key.split('-').map(Number)
+
+    return {
+      label: new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }),
+      rev: sumMoney(transactions.map(transactionIncome)),
+      exp: sumMoney(transactions.map(transactionExpense)),
+    }
+  })
 })
 
 const comparisonOptions = computed(() => {
@@ -259,12 +328,12 @@ const comparisonSeries = computed(() => [
 ])
 
 const tabs = computed(() => [
-  { value: 'dre', label: 'DRE', icon: 'ri-pie-chart-2-line' },
-  { value: 'balancete', label: 'Balancete', icon: 'ri-book-2-line' },
-  { value: 'comparativo', label: 'Comparativo', icon: 'ri-bar-chart-grouped-line' },
-  { value: 'comissoes', label: 'Comissões', icon: 'ri-hand-coin-line', realEstate: true },
-  { value: 'aging', label: 'Inadimplência', icon: 'ri-error-warning-line' },
-  { value: 'centros', label: 'Centros de custo', icon: 'ri-price-tag-3-line' },
+  { value: 'dre', label: 'DRE', icon: 'lucide-chart-pie' },
+  { value: 'balancete', label: 'Balancete', icon: 'lucide-book-open' },
+  { value: 'comparativo', label: 'Comparativo', icon: 'lucide-chart-column' },
+  { value: 'comissoes', label: 'Comissões', icon: 'lucide-hand-coins', realEstate: true },
+  { value: 'aging', label: 'Inadimplência', icon: 'lucide-circle-alert' },
+  { value: 'centros', label: 'Centros de custo', icon: 'lucide-tag' },
 ].filter(t => !t.realEstate || app.isRealEstate))
 </script>
 
@@ -273,7 +342,7 @@ const tabs = computed(() => [
     <AppPageHeader
       title="Relatórios"
       subtitle="DRE, comparativos, comissões, inadimplência e centros de custo"
-      icon="ri-bar-chart-box-line"
+      icon="lucide-chart-column"
     />
 
     <VCard class="mb-6">
@@ -294,10 +363,7 @@ const tabs = computed(() => [
           style="max-inline-size: 190px;"
           hide-details
         />
-        <VChip
-          label
-          color="info"
-        >
+        <VChip color="info">
           {{ app.currentCompany.tradeName }}
         </VChip>
       </VCardText>
@@ -330,15 +396,15 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-excel-2-line"
-                @click="exportXLS('dre.xls', 'DRE', ['Conta', 'Valor'], dreRows())"
+                prepend-icon="lucide-file-spreadsheet"
+                @click="exportXLS(fileName('dre', 'xls'), 'DRE', ['Conta', 'Valor'], dreRows())"
               >
                 Excel
               </VBtn>
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-pdf-2-line"
+                prepend-icon="lucide-file-text"
                 @click="printPDF('DRE', ['Conta', 'Valor'], dreRows())"
               >
                 PDF
@@ -346,7 +412,7 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-download-line"
+                prepend-icon="lucide-download"
                 @click="exportDRE"
               >
                 CSV
@@ -364,7 +430,7 @@ const tabs = computed(() => [
               <tbody>
                 <tr
                   v-for="r in dre.revRows"
-                  :key="r.name"
+                  :key="r.id"
                 >
                   <td>{{ r.name }}</td>
                   <td class="text-end">
@@ -398,7 +464,7 @@ const tabs = computed(() => [
               <tbody>
                 <tr
                   v-for="r in dre.expRows"
-                  :key="r.name"
+                  :key="r.id"
                 >
                   <td>{{ r.name }}</td>
                   <td class="text-end">
@@ -442,15 +508,15 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-excel-2-line"
-                @click="exportXLS('balancete.xls', 'Balancete', ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
+                prepend-icon="lucide-file-spreadsheet"
+                @click="exportXLS(fileName('balancete', 'xls'), 'Balancete', ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
               >
                 Excel
               </VBtn>
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-file-pdf-2-line"
+                prepend-icon="lucide-file-text"
                 @click="printPDF('Balancete', ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
               >
                 PDF
@@ -458,8 +524,8 @@ const tabs = computed(() => [
               <VBtn
                 variant="tonal"
                 size="small"
-                prepend-icon="ri-download-line"
-                @click="exportCSV('balancete.csv', ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
+                prepend-icon="lucide-download"
+                @click="exportCSV(fileName('balancete', 'csv'), ['Código', 'Conta', 'Tipo', 'Saldo'], balanceteRows())"
               >
                 CSV
               </VBtn>
@@ -519,8 +585,14 @@ const tabs = computed(() => [
 
       <!-- Comparativo -->
       <VWindowItem value="comparativo">
-        <VCard title="Receitas x Despesas — últimos 6 meses">
+        <VCard title="Receitas x Despesas por mês">
           <VCardText>
+            <div
+              v-if="comparisonMonths.truncated"
+              class="text-caption text-medium-emphasis mb-2"
+            >
+              O período tem mais de 12 meses: o gráfico mostra os 12 últimos.
+            </div>
             <VueApexCharts
               type="bar"
               :options="comparisonOptions"
@@ -538,7 +610,7 @@ const tabs = computed(() => [
             <VBtn
               variant="tonal"
               size="small"
-              prepend-icon="ri-download-line"
+              prepend-icon="lucide-download"
               @click="exportCommissions"
             >
               CSV
@@ -549,6 +621,7 @@ const tabs = computed(() => [
               { title: 'Corretor', key: 'broker' },
               { title: 'Empreendimento', key: 'development' },
               { title: 'Comprador', key: 'buyer' },
+              { title: 'Data da venda', key: 'saleDate' },
               { title: 'Total', key: 'total', align: 'end' },
               { title: 'Recebido', key: 'received', align: 'end' },
               { title: 'Status', key: 'status' },
@@ -556,6 +629,9 @@ const tabs = computed(() => [
             :items="commissionRows"
             :items-per-page="10"
           >
+            <template #item.saleDate="{ item }">
+              {{ formatDate(item.saleDate) }}
+            </template>
             <template #item.total="{ item }">
               {{ formatBRL(item.total) }}
             </template>
@@ -574,12 +650,12 @@ const tabs = computed(() => [
 
       <!-- Aging -->
       <VWindowItem value="aging">
-        <VCard title="Aging de inadimplência">
+        <VCard :title="`Inadimplência em ${formatDate(to)}`">
           <template #append>
             <VBtn
               variant="tonal"
               size="small"
-              prepend-icon="ri-download-line"
+              prepend-icon="lucide-download"
               @click="exportAging"
             >
               CSV
@@ -645,7 +721,7 @@ const tabs = computed(() => [
                     colspan="4"
                     class="text-center text-disabled"
                   >
-                    Nenhuma conta vencida 🎉
+                    Nenhuma conta vencida nesta data
                   </td>
                 </tr>
               </tbody>
@@ -661,7 +737,7 @@ const tabs = computed(() => [
             <VBtn
               variant="tonal"
               size="small"
-              prepend-icon="ri-download-line"
+              prepend-icon="lucide-download"
               @click="exportCostCenters"
             >
               CSV

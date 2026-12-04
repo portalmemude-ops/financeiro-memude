@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readMultipartFormData } from 'h3'
-import { requireCompanyRole } from '../../utils/security'
+import { enforceRateLimit, logServerError, requireAuthenticatedUser, requireCompanyRole } from '../../utils/security'
+import { bodySizeProblem, detectFileType, isUuid } from '../../utils/hardening'
 import {
   ALLOWED_ATTACHMENT_TYPES,
   ATTACHMENT_BUCKET,
@@ -15,30 +16,54 @@ import {
   sha256,
 } from '../../utils/storage'
 
+// Folga para os campos de texto e os separadores do multipart.
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024
+const TOO_LARGE_MESSAGE = 'Envie PDF, PNG ou JPEG com no máximo 10 MB.'
+
 export default defineEventHandler(async event => {
+  // Sessão e tamanho são checados ANTES de ler o corpo: quem não está logado
+  // (ou manda um arquivo enorme) não chega a ocupar memória do servidor.
+  const sessionUser = await requireAuthenticatedUser(event)
+
+  enforceRateLimit(event, sessionUser.id, 60, 10 * 60 * 1000)
+
+  const sizeProblem = bodySizeProblem(getHeader(event, 'content-length'), MAX_ATTACHMENT_BYTES + MULTIPART_OVERHEAD_BYTES)
+  if (sizeProblem === 'missing')
+    throw createError({ statusCode: 413, message: 'Não foi possível identificar o tamanho do arquivo. Tente enviar novamente.' })
+  if (sizeProblem === 'too_large')
+    throw createError({ statusCode: 413, message: TOO_LARGE_MESSAGE })
+
   const parts = await readMultipartFormData(event)
   const value = (name: string) => parts?.find(part => part.name === name)?.data.toString('utf8')
   const file = parts?.find(part => part.name === 'file' && part.filename)
   const companyId = value('companyId')
   const entityType = value('entityType') as keyof typeof ENTITY_TABLES
   const entityId = value('entityId')
-  if (!companyId || !entityId || !ENTITY_TABLES[entityType] || !file?.filename)
+  if (!isUuid(companyId) || !isUuid(entityId) || !entityType || !Object.hasOwn(ENTITY_TABLES, entityType) || !file?.filename)
     throw createError({ statusCode: 400, message: 'Dados do anexo incompletos.' })
-  if (!ALLOWED_ATTACHMENT_TYPES.has(file.type || '') || file.data.length > MAX_ATTACHMENT_BYTES)
-    throw createError({ statusCode: 415, message: 'Envie PDF, PNG ou JPEG com no máximo 10 MB.' })
+  if (file.data.length > MAX_ATTACHMENT_BYTES)
+    throw createError({ statusCode: 413, message: TOO_LARGE_MESSAGE })
+
+  // O tipo vem do conteúdo do arquivo, não do nome nem do que o navegador declarou.
+  const detected = detectFileType(file.data)
+  if (!detected || !ALLOWED_ATTACHMENT_TYPES.has(detected.mime))
+    throw createError({ statusCode: 415, message: TOO_LARGE_MESSAGE })
+
   const { user } = await requireCompanyRole(event, companyId, ['super_admin', 'admin', 'financial'])
   const { service, settings } = await getStorageSettings(event, companyId)
   const { data: entity } = await service.from(ENTITY_TABLES[entityType]).select('id').eq('id', entityId).eq('company_id', companyId).maybeSingle()
   if (!entity)
     throw createError({ statusCode: 404, message: 'O registro vinculado ao anexo não foi encontrado.' })
 
+  const originalName = file.filename.slice(0, 255)
+
   const common = {
     id: randomUUID(),
     company_id: companyId,
     entity_type: entityType,
     entity_id: entityId,
-    original_name: file.filename,
-    mime_type: file.type,
+    original_name: originalName,
+    mime_type: detected.mime,
     size_bytes: file.data.length,
     sha256: sha256(file.data),
     uploaded_by: user.id,
@@ -60,8 +85,8 @@ export default defineEventHandler(async event => {
     const form = new FormData()
     const fileArrayBuffer = file.data.buffer.slice(file.data.byteOffset, file.data.byteOffset + file.data.byteLength) as ArrayBuffer
 
-    form.append('metadata', new Blob([JSON.stringify({ name: file.filename, parents: [recordFolder] })], { type: 'application/json' }))
-    form.append('file', new Blob([fileArrayBuffer], { type: file.type }), file.filename)
+    form.append('metadata', new Blob([JSON.stringify({ name: originalName, parents: [recordFolder] })], { type: 'application/json' }))
+    form.append('file', new Blob([fileArrayBuffer], { type: detected.mime }), originalName)
 
     const response = await driveRequest<{ id: string }>(
       accessToken,
@@ -75,14 +100,11 @@ export default defineEventHandler(async event => {
     metadata = { ...common, provider: 'google_drive', bucket_id: null, object_path: null, external_file_id: uploaded.id, external_parent_id: recordFolder }
   }
   else {
-    const extension = file.filename.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
-    const objectPath = `${companyId}/${String(entityType)}/${entityId}/${common.id}.${extension}`
-    const { error: uploadError } = await service.storage.from(ATTACHMENT_BUCKET).upload(objectPath, file.data, { contentType: file.type, upsert: false })
+    const objectPath = `${companyId}/${String(entityType)}/${entityId}/${common.id}.${detected.extension}`
+    const { error: uploadError } = await service.storage.from(ATTACHMENT_BUCKET).upload(objectPath, file.data, { contentType: detected.mime, upsert: false })
     if (uploadError) {
-      throw createError({
-        statusCode: 500,
-        message: `Não foi possível armazenar o arquivo: ${uploadError.message}`,
-      })
+      logServerError('anexo', uploadError)
+      throw createError({ statusCode: 500, message: 'Não foi possível armazenar o arquivo. Tente novamente.' })
     }
 
     uploadedInternalPath = objectPath
@@ -90,6 +112,7 @@ export default defineEventHandler(async event => {
   }
   const { data: attachment, error } = await service.from('attachments').insert(metadata).select('id, original_name, provider').single()
   if (error) {
+    logServerError('anexo', error)
     if (uploadedInternalPath)
       await service.storage.from(ATTACHMENT_BUCKET).remove([uploadedInternalPath])
     if (uploadedDriveFileId && driveAccessToken) {

@@ -5,6 +5,7 @@ import type { Invoice, InvoiceStatus } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Notas Fiscais (NFS-e)' })
 
@@ -81,12 +82,46 @@ function openDetail(inv: Invoice) {
   detailDialog.value = true
 }
 
-// 👉 Emitir
-function issue(inv: Invoice) {
-  finance.issueInvoice(inv.id)
+// 👉 Ações fiscais. Emitir e cancelar valem na prefeitura e não têm volta,
+// por isso pedem confirmação. O store marca a nota com erro em vez de lançar
+// em alguns casos, então o resultado é lido do status depois da chamada.
+const busyId = ref<string | null>(null)
+
+async function runInvoiceAction(inv: Invoice, action: () => Promise<unknown>, expected: InvoiceStatus, successText: string) {
+  busyId.value = inv.id
+  try {
+    await action()
+
+    const current = finance.invoices.find(x => x.id === inv.id)
+    if (current?.status === expected)
+      notify.success(successText)
+    else if (current?.status === 'processing')
+      notify.info('A prefeitura ainda está processando a nota. Atualize a situação em alguns minutos.')
+    else
+      notify.error(current?.errorMessage, 'A prefeitura não confirmou a operação.')
+  }
+  catch (err) {
+    notify.error(err)
+  }
+  finally {
+    busyId.value = null
+  }
 }
-function retry(inv: Invoice) {
-  finance.retryInvoice(inv.id)
+
+// 👉 Emitir / reenviar (confirmação)
+const issueConfirm = ref(false)
+const issueTarget = ref<Invoice | null>(null)
+function askIssue(inv: Invoice) {
+  issueTarget.value = inv
+  issueConfirm.value = true
+}
+function doIssue() {
+  const inv = issueTarget.value
+  if (inv)
+    runInvoiceAction(inv, () => finance.retryInvoice(inv.id), 'issued', 'NFS-e emitida.')
+}
+function consult(inv: Invoice) {
+  runInvoiceAction(inv, () => finance.consultInvoice(inv.id), 'issued', 'NFS-e confirmada pela prefeitura.')
 }
 
 // 👉 Cancelar (confirmação)
@@ -97,8 +132,9 @@ function askCancel(inv: Invoice) {
   confirm.value = true
 }
 function doCancel() {
-  if (target.value)
-    finance.cancelInvoice(target.value.id)
+  const inv = target.value
+  if (inv)
+    runInvoiceAction(inv, () => finance.cancelInvoice(inv.id), 'cancelled', 'NFS-e cancelada.')
 }
 </script>
 
@@ -107,7 +143,7 @@ function doCancel() {
     <AppPageHeader
       title="Notas Fiscais (NFS-e)"
       subtitle="Emissão e acompanhamento de notas de serviço"
-      icon="ri-file-text-line"
+      icon="lucide-file-text"
     />
 
     <!-- Integração ativa (certificado A1 + SEFIN Fortaleza) -->
@@ -117,7 +153,7 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-3"
-      icon="ri-shield-check-line"
+      icon="lucide-shield-check"
     >
       Emissão real conectada à SEFIN Fortaleza
       <strong>({{ nfse.ambiente === 'producao' ? 'Produção' : 'Homologação' }})</strong>
@@ -136,7 +172,7 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-3"
-      icon="ri-error-warning-line"
+      icon="lucide-circle-alert"
     >
       Certificado A1 configurado, mas inválido: {{ cert.error }}
     </VAlert>
@@ -148,10 +184,9 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-3"
-      icon="ri-information-line"
+      icon="lucide-info"
     >
-      Emissão <strong>simulada</strong> — envie o certificado digital A1 e as variáveis da SEFIN no
-      servidor para ativar a emissão real. Veja <code>docs/NFSE-FORTALEZA.md</code>.
+      A emissão automática está desligada até o certificado digital ser configurado pelo administrador.
     </VAlert>
 
     <!-- Aviso de validade do certificado -->
@@ -161,7 +196,7 @@ function doCancel() {
       variant="tonal"
       density="comfortable"
       class="mb-6"
-      icon="ri-calendar-close-line"
+      icon="lucide-calendar-x"
     >
       O certificado digital vence em {{ cert.daysToExpire }} dia(s). Renove-o para não interromper a emissão.
     </VAlert>
@@ -179,7 +214,7 @@ function doCancel() {
         <KpiCard
           title="Emitidas"
           :value="String(issued.length)"
-          icon="ri-checkbox-circle-line"
+          icon="lucide-circle-check"
           color="success"
         />
       </VCol>
@@ -191,7 +226,7 @@ function doCancel() {
         <KpiCard
           title="Pendentes"
           :value="String(pending.length)"
-          icon="ri-time-line"
+          icon="lucide-clock"
           color="warning"
         />
       </VCol>
@@ -203,7 +238,7 @@ function doCancel() {
         <KpiCard
           title="Com erro"
           :value="String(withError.length)"
-          icon="ri-error-warning-line"
+          icon="lucide-circle-alert"
           color="error"
         />
       </VCol>
@@ -215,7 +250,7 @@ function doCancel() {
         <KpiCard
           title="Valor total emitido"
           :value="formatBRL(totalIssued)"
-          icon="ri-money-dollar-circle-line"
+          icon="lucide-circle-dollar-sign"
           color="primary"
         />
       </VCol>
@@ -226,7 +261,8 @@ function doCancel() {
         <VTextField
           v-model="search"
           placeholder="Buscar por tomador, documento ou número"
-          prepend-inner-icon="ri-search-line"
+          aria-label="Buscar por tomador, documento ou número"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 360px;"
           clearable
@@ -290,7 +326,7 @@ function doCancel() {
               <template #activator="{ props }">
                 <VIcon
                   v-bind="props"
-                  icon="ri-error-warning-line"
+                  icon="lucide-circle-alert"
                   color="error"
                   size="18"
                 />
@@ -308,9 +344,11 @@ function doCancel() {
           <div class="d-flex justify-end">
             <IconBtn
               v-if="item.status === 'pending' && !app.isReadOnly"
-              @click="issue(item)"
+              aria-label="Emitir NFS-e"
+              :loading="busyId === item.id"
+              @click="askIssue(item)"
             >
-              <VIcon icon="ri-send-plane-line" />
+              <VIcon icon="lucide-send" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -329,9 +367,11 @@ function doCancel() {
             />
             <IconBtn
               v-if="item.status === 'processing'"
-              @click="finance.consultInvoice(item.id)"
+              aria-label="Atualizar situação na prefeitura"
+              :loading="busyId === item.id"
+              @click="consult(item)"
             >
-              <VIcon icon="ri-refresh-line" />
+              <VIcon icon="lucide-refresh-cw" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -342,9 +382,11 @@ function doCancel() {
 
             <IconBtn
               v-if="item.status === 'error' && !app.isReadOnly"
-              @click="retry(item)"
+              aria-label="Reenviar NFS-e"
+              :loading="busyId === item.id"
+              @click="askIssue(item)"
             >
-              <VIcon icon="ri-refresh-line" />
+              <VIcon icon="lucide-refresh-cw" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -355,9 +397,10 @@ function doCancel() {
 
             <IconBtn
               v-if="item.status === 'issued'"
+              aria-label="Ver detalhes da NFS-e"
               @click="openDetail(item)"
             >
-              <VIcon icon="ri-eye-line" />
+              <VIcon icon="lucide-eye" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -368,9 +411,11 @@ function doCancel() {
 
             <IconBtn
               v-if="item.status === 'issued' && !app.isReadOnly"
+              aria-label="Cancelar NFS-e"
+              :loading="busyId === item.id"
               @click="askCancel(item)"
             >
-              <VIcon icon="ri-close-circle-line" />
+              <VIcon icon="lucide-circle-x" />
               <VTooltip
                 activator="parent"
                 location="top"
@@ -454,7 +499,7 @@ function doCancel() {
             <VBtn
               variant="tonal"
               color="error"
-              prepend-icon="ri-external-link-line"
+              prepend-icon="lucide-external-link"
               :href="detail.publicUrl"
               target="_blank"
               rel="noopener noreferrer"
@@ -465,7 +510,7 @@ function doCancel() {
             <VBtn
               variant="tonal"
               color="info"
-              prepend-icon="ri-code-line"
+              prepend-icon="lucide-code"
               :disabled="!detail.xmlBase64"
               @click="downloadXml(detail)"
             >
@@ -476,13 +521,13 @@ function doCancel() {
             v-if="!detail.xmlBase64 && !detail.publicUrl"
             class="text-caption text-disabled mt-2"
           >
-            Downloads disponíveis para notas emitidas na SEFIN (modo real).
+            Os downloads ficam disponíveis para notas autorizadas pela prefeitura.
           </div>
         </VCardText>
         <VCardText class="d-flex justify-end pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="detailDialog = false"
           >
             Fechar
@@ -492,9 +537,19 @@ function doCancel() {
     </VDialog>
 
     <ConfirmDialog
+      v-model="issueConfirm"
+      :title="issueTarget?.status === 'error' ? 'Reenviar NFS-e' : 'Emitir NFS-e'"
+      :message="`Emitir a NFS-e de ${formatBRL(issueTarget?.amount)} para ${issueTarget?.takerName}? A nota é enviada à prefeitura e só pode ser desfeita por cancelamento.`"
+      confirm-text="Emitir nota"
+      @confirm="doIssue"
+    />
+
+    <ConfirmDialog
       v-model="confirm"
       title="Cancelar NFS-e"
-      :message="`Deseja cancelar a NFS-e ${target?.invoiceNumber || ''} de ${target?.takerName}?`"
+      :message="`Cancelar na prefeitura a NFS-e ${target?.invoiceNumber || ''} de ${target?.takerName}? Esta ação não pode ser desfeita.`"
+      confirm-text="Cancelar nota"
+      confirm-color="error"
       @confirm="doCancel"
     />
   </div>

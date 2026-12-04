@@ -9,14 +9,17 @@ import { Buffer } from 'node:buffer'
 //
 // mTLS: se o endpoint for HTTPS, apresentamos o certificado cliente A1 (.pfx).
 // O endpoint de produção responde com hostname divergente no certificado do
-// SERVIDOR — por isso o hostname check do servidor pode ser ignorado (a cadeia
-// continua validada). Homologação costuma ser HTTP puro (sem TLS).
+// SERVIDOR. Com NFSE_SKIP_SERVER_HOSTNAME_CHECK=1 a checagem só é relaxada para
+// os hosts da SEFIN Fortaleza, e o certificado ainda precisa valer para um nome
+// conhecido da SEFIN (ver sefinServerIdentity). A cadeia continua validada.
+// Homologação costuma ser HTTP puro (sem TLS).
 // ============================================================================
 import http from 'node:http'
 import https from 'node:https'
 import { URL } from 'node:url'
 import type { NfseConfig } from '../config'
 import { getTlsOptions } from '../certificate'
+import { sefinServerIdentity } from '../../hardening'
 
 const NS_CABECALHO = 'http://www.ginfes.com.br/cabecalho_v03.xsd'
 
@@ -74,7 +77,7 @@ async function post(endpoint: string, body: string, cfg: NfseConfig): Promise<st
     options.pfx = tls.pfx
     options.passphrase = tls.passphrase
     if (cfg.skipServerHostnameCheck)
-      options.checkServerIdentity = () => undefined // ignora hostname do servidor; cadeia segue validada
+      options.checkServerIdentity = sefinServerIdentity // só relaxa para hosts da SEFIN Fortaleza
   }
 
   const transport = isHttps ? https : http
@@ -88,10 +91,12 @@ async function post(endpoint: string, body: string, cfg: NfseConfig): Promise<st
         const text = Buffer.concat(chunks).toString('utf8')
 
         // SOAP Fault ou HTTP >= 400: propaga para o parser lidar.
-        if ((res.statusCode ?? 0) >= 400 && !text.includes('Fault') && !text.includes('Msg'))
-          reject(new Error(`HTTP ${res.statusCode} do webservice SEFIN: ${text.slice(0, 500)}`))
-        else
-          resolve(text)
+        // O corpo da resposta fica só no log do servidor, não vai para o navegador.
+        if ((res.statusCode ?? 0) >= 400 && !text.includes('Fault') && !text.includes('Msg')) {
+          console.error(`[nfse soap] HTTP ${res.statusCode}: ${text.slice(0, 500)}`)
+          reject(new Error(`HTTP ${res.statusCode} do webservice SEFIN.`))
+        }
+        else { resolve(text) }
       })
     })
 

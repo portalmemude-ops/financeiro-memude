@@ -1,40 +1,39 @@
 # MeMude Financeiro
 
-Sistema financeiro do Portal MeMude, construído com Nuxt 3, Vue 3, Vuetify,
-Pinia e Supabase.
+Sistema financeiro do Portal MeMude (imobiliária em Fortaleza): Nuxt 3, Vue 3,
+Vuetify 3, Pinia e Supabase, com a identidade visual do MeMude Connect.
 
-## Escopo
+## O que faz
 
-- contas a pagar e receber, liquidações, estornos e fluxo de caixa;
-- saldo por conta bancária, transferências entre contas e ajustes de saldo
-  (transferência entra no saldo das contas e fica fora do DRE);
-- plano de contas, centros de custo e fornecedores;
-- vendas, empreendimentos, clientes, corretores e comissões;
-- sincronização idempotente com o MeMude Core;
-- relatórios, auditoria, notificações e importação manual;
-- anexos privados no Supabase Storage e Google Drive opcional;
-- NFS-e Fortaleza disponível apenas após configuração fiscal explícita.
-
-O MeMude Core é a fonte oficial para corretores, empreendimentos, leads e
-vendas. Cadastros financeiros manuais continuam independentes.
+- Contas a pagar e a receber, baixas (com data, conta e forma), estornos e
+  reaberturas com histórico preservado.
+- Caixa por conta, transferências e ajustes de saldo (fora do DRE).
+- Fluxo de caixa realizado e projetado, DRE, balancete, inadimplência e
+  centros de custo.
+- Plano de contas, centros de custo, fornecedores, colaboradores e clientes.
+- Vendas, comissões e repasses espelhados do MeMude Core (fonte oficial de
+  corretores, empreendimentos, leads e vendas).
+- NFS-e de Fortaleza, desligada até haver certificado A1.
+- Anexos privados no Supabase Storage (Google Drive opcional).
+- Auditoria de todas as alterações e verificação em duas etapas opcional.
 
 ## Desenvolvimento
 
-```bash
+```powershell
 pnpm install
 pnpm dev
 pnpm verify
 ```
 
-Copie `.env.example` para `.env` e informe as credenciais do projeto Supabase.
-Nunca versione chaves secretas ou certificados.
+`pnpm verify` roda lint, tipos, testes e build. Copie `.env.example` para
+`.env` e preencha a URL e a chave pública do Supabase. **O `.env` local aponta
+para a produção**: não crie, baixe, estorne nem exclua nada ao testar.
 
 ## Produção
 
-- domínio: `https://financas.memudecore.com.br`;
+- endereço: `https://financas.memudecore.com.br`;
 - imagem: `ghcr.io/portalmemude-ops/financeiro-memude`;
-- runtime: Node.js 22 / Nitro;
-- orquestração: Dokploy com Traefik;
-- health check: `GET /api/health`.
+- hospedagem: VPS Hostinger, Gerenciador Docker, projeto `financas-memude`;
+- saúde: `GET /api/health`.
 
-Consulte `docs/DEPLOY-MEMUDE.md` para o runbook de implantação.
+Passo a passo em [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

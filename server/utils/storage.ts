@@ -56,8 +56,12 @@ export function googleConfig(event: H3Event) {
   const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID
   const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET
 
+  // Sem GOOGLE_DRIVE_REDIRECT_URI, usa o endereço fixo da aplicação (NUXT_APP_URL),
+  // nunca o Host da requisição.
+  const appUrl = String(useRuntimeConfig(event).appUrl || '').replace(/\/+$/, '')
+
   const redirectUri = process.env.GOOGLE_DRIVE_REDIRECT_URI
-    || `${getRequestURL(event).origin}/api/storage/google/callback`
+    || `${appUrl}/api/storage/google/callback`
 
   if (!clientId || !clientSecret)
     throw createError({ statusCode: 503, message: 'A integração Google Drive ainda não foi configurada no servidor.' })
@@ -122,8 +126,10 @@ export async function findOrCreateDriveFolder(accessToken: string, name: string,
 export async function getStorageSettings(event: H3Event, companyId: string) {
   const service = serviceRoleClient(event) as any
   const { data, error } = await service.from('company_storage_settings').select('*').eq('company_id', companyId).maybeSingle()
-  if (error)
+  if (error) {
+    console.error(`[armazenamento] ${error.message}`)
     throw createError({ statusCode: 500, message: 'Não foi possível carregar a configuração de armazenamento.' })
+  }
 
   return { service, settings: data as any }
 }

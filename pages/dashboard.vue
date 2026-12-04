@@ -12,17 +12,24 @@ const vuetifyTheme = useTheme()
 
 useHead({ title: 'Dashboard' })
 
+// Corretor não vê caixa nem DRE da empresa: o painel dele é o portal.
+watch(() => appStore.isBroker, isBroker => {
+  if (isBroker)
+    navigateTo('/portal-corretor', { replace: true })
+}, { immediate: true })
+
 // 👉 Saldo em caixa (realizado acumulado) — informação principal
 const saldoCaixa = computed(() => m.cashBalance.value)
 const totalIncome = computed(() => finance.companyTransactions.reduce((sum, transaction) => sum + transactionIncome(transaction), 0))
 const totalExpense = computed(() => finance.companyTransactions.reduce((sum, transaction) => sum + transactionExpense(transaction), 0))
 
-// 👉 KPIs principais
+// 👉 KPIs principais. "Saldo realizado (mês)" e "Resultado do mês (DRE)" eram
+// o mesmo número (entradas − saídas do mês); o 4º card agora mostra o atraso.
 const kpis = computed(() => [
-  { title: 'Saldo realizado (mês)', value: formatBRL(m.realized.value.balance), icon: 'ri-wallet-3-line', color: m.realized.value.balance >= 0 ? 'success' : 'error', subtitle: `Entradas ${formatBRLCompact(m.realized.value.income)} · Saídas ${formatBRLCompact(m.realized.value.expense)}` },
-  { title: 'A pagar (7 dias)', value: formatBRL(m.sum(m.weekPayables.value)), icon: 'ri-arrow-up-circle-line', color: 'warning', subtitle: `${m.weekPayables.value.length} conta(s) vencendo` },
-  { title: 'A receber (7 dias)', value: formatBRL(m.sumReceivables(m.weekReceivables.value)), icon: 'ri-arrow-down-circle-line', color: 'info', subtitle: `${m.weekReceivables.value.length} conta(s) a receber` },
-  { title: 'Resultado do mês (DRE)', value: formatBRL(m.dre.value.result), icon: 'ri-pie-chart-2-line', color: m.dre.value.result >= 0 ? 'primary' : 'error', subtitle: 'Receitas − Despesas realizadas' },
+  { title: 'Resultado do mês', value: formatBRL(m.realized.value.balance), icon: 'lucide-wallet', color: m.realized.value.balance >= 0 ? 'success' : 'error', subtitle: `Entradas ${formatBRLCompact(m.realized.value.income)} · Saídas ${formatBRLCompact(m.realized.value.expense)}` },
+  { title: 'A pagar (7 dias)', value: formatBRL(m.sum(m.weekPayables.value)), icon: 'lucide-circle-arrow-up', color: 'warning', subtitle: `${m.weekPayables.value.length} conta(s) vencendo` },
+  { title: 'A receber (7 dias)', value: formatBRL(m.sumReceivables(m.weekReceivables.value)), icon: 'lucide-circle-arrow-down', color: 'info', subtitle: `${m.weekReceivables.value.length} conta(s) a receber` },
+  { title: 'A receber em atraso', value: formatBRL(m.sumReceivables(m.overdueReceivables.value)), icon: 'lucide-circle-alert', color: m.overdueReceivables.value.length ? 'error' : 'success', subtitle: `${m.overdueReceivables.value.length} título(s) vencido(s)` },
 ])
 
 // 👉 Alertas inteligentes (cards coloridos)
@@ -30,24 +37,35 @@ const alerts = computed(() => {
   const list: { title: string; message: string; color: string; icon: string }[] = []
   const op = m.overduePayables.value
   if (op.length)
-    list.push({ title: `${op.length} conta(s) a pagar vencida(s)`, message: `Total de ${formatBRL(m.sum(op))} em atraso.`, color: 'error', icon: 'ri-alarm-warning-line' })
+    list.push({ title: `${op.length} conta(s) a pagar vencida(s)`, message: `Total de ${formatBRL(m.sum(op))} em atraso.`, color: 'error', icon: 'lucide-triangle-alert' })
 
   const orr = m.overdueReceivables.value
   if (orr.length)
-    list.push({ title: `Inadimplência: ${orr.length} título(s)`, message: `${formatBRL(m.sumReceivables(orr))} a receber em atraso.`, color: 'error', icon: 'ri-error-warning-line' })
+    list.push({ title: `Inadimplência: ${orr.length} título(s)`, message: `${formatBRL(m.sumReceivables(orr))} a receber em atraso.`, color: 'error', icon: 'lucide-circle-alert' })
 
   const dueSoon = m.weekPayables.value.filter(p => daysUntil(p.dueDate) >= 0)
   if (dueSoon.length)
-    list.push({ title: `${dueSoon.length} conta(s) vencem em até 7 dias`, message: `Programe ${formatBRL(m.sum(dueSoon))} de pagamentos.`, color: 'warning', icon: 'ri-calendar-event-line' })
+    list.push({ title: `${dueSoon.length} conta(s) vencem em até 7 dias`, message: `Programe ${formatBRL(m.sum(dueSoon))} de pagamentos.`, color: 'warning', icon: 'lucide-calendar-days' })
 
-  const certDays = daysUntil(appStore.currentCompany.certificateExpiry)
-  if (certDays <= 60)
-    list.push({ title: 'Certificado A1 próximo do vencimento', message: `Vence em ${certDays} dias. Renove para não interromper a emissão de NFS-e.`, color: certDays <= 30 ? 'error' : 'warning', icon: 'ri-shield-keyhole-line' })
+  // sem validade cadastrada não há o que avisar (daysUntil daria 0 dias)
+  const certExpiry = appStore.currentCompany.certificateExpiry
+  const certDays = daysUntil(certExpiry)
+  if (certExpiry && certDays < 0)
+    list.push({ title: 'Certificado A1 vencido', message: 'Renove o certificado para voltar a emitir NFS-e.', color: 'error', icon: 'lucide-shield-ellipsis' })
+  else if (certExpiry && certDays <= 60)
+    list.push({ title: 'Certificado A1 próximo do vencimento', message: `Vence em ${certDays} dias. Renove para não interromper a emissão de NFS-e.`, color: certDays <= 30 ? 'error' : 'warning', icon: 'lucide-shield-ellipsis' })
 
   if (!list.length)
-    list.push({ title: 'Tudo em ordem', message: 'Nenhum alerta crítico no momento.', color: 'success', icon: 'ri-checkbox-circle-line' })
+    list.push({ title: 'Tudo em ordem', message: 'Nenhum alerta crítico no momento.', color: 'success', icon: 'lucide-circle-check' })
 
   return list
+})
+
+// NFS-e autorizadas no mês corrente (pela data local de emissão)
+const issuedThisMonth = computed(() => {
+  const month = todayISO().slice(0, 7)
+
+  return finance.companyInvoices.filter(i => i.status === 'issued' && i.issuedAt && localDateISO(new Date(i.issuedAt)).startsWith(month)).length
 })
 
 // 👉 Gráfico de fluxo de caixa (30 dias)
@@ -79,11 +97,11 @@ const chartSeries = computed(() => [
 </script>
 
 <template>
-  <div>
+  <div v-if="!appStore.isBroker">
     <AppPageHeader
       title="Dashboard"
       :subtitle="`${appStore.currentCompany.tradeName} · visão geral financeira`"
-      icon="ri-dashboard-line"
+      icon="lucide-layout-dashboard"
     />
 
     <!-- 👉 Saldo em caixa — informação principal -->
@@ -100,7 +118,7 @@ const chartSeries = computed(() => [
             color="primary"
           >
             <VIcon
-              icon="ri-wallet-3-line"
+              icon="lucide-wallet"
               size="30"
             />
           </VAvatar>
@@ -201,7 +219,7 @@ const chartSeries = computed(() => [
               variant="text"
               size="small"
               to="/fluxo-de-caixa"
-              append-icon="ri-arrow-right-line"
+              append-icon="lucide-arrow-right"
             >
               Detalhar
             </VBtn>
@@ -283,7 +301,7 @@ const chartSeries = computed(() => [
             title="Vendas do mês"
             :value="String(m.realEstate.value.salesCount)"
             :subtitle="`VGV ${formatBRLCompact(m.realEstate.value.vgv)}`"
-            icon="ri-home-4-line"
+            icon="lucide-house"
             color="primary"
           />
         </VCol>
@@ -296,7 +314,7 @@ const chartSeries = computed(() => [
             title="Comissões pendentes"
             :value="formatBRL(m.realEstate.value.pendingCommission)"
             subtitle="A receber das vendas"
-            icon="ri-hand-coin-line"
+            icon="lucide-hand-coins"
             color="warning"
           />
         </VCol>
@@ -310,7 +328,7 @@ const chartSeries = computed(() => [
                 variant="text"
                 size="small"
                 to="/funil"
-                append-icon="ri-arrow-right-line"
+                append-icon="lucide-arrow-right"
               >
                 Abrir
               </VBtn>
@@ -350,7 +368,7 @@ const chartSeries = computed(() => [
             title="Contratos ativos"
             :value="String(m.agency.value.activeContracts)"
             subtitle="Clientes recorrentes"
-            icon="ri-file-list-3-line"
+            icon="lucide-list"
             color="primary"
           />
         </VCol>
@@ -363,7 +381,7 @@ const chartSeries = computed(() => [
             title="Faturamento mensal"
             :value="formatBRL(m.agency.value.monthlyRevenue)"
             subtitle="Contratos recorrentes"
-            icon="ri-money-dollar-circle-line"
+            icon="lucide-circle-dollar-sign"
             color="success"
           />
         </VCol>
@@ -375,8 +393,8 @@ const chartSeries = computed(() => [
           <KpiCard
             title="Inadimplência"
             :value="formatBRL(m.agency.value.delinquencyAmount)"
-            :subtitle="`${m.agency.value.delinquencyCount} cliente(s) em atraso`"
-            icon="ri-error-warning-line"
+            :subtitle="`${m.agency.value.delinquencyCount} título(s) em atraso`"
+            icon="lucide-circle-alert"
             color="error"
           />
         </VCol>
@@ -387,9 +405,9 @@ const chartSeries = computed(() => [
         >
           <KpiCard
             title="NFS-e emitidas"
-            :value="String(finance.companyInvoices.filter(i => i.status === 'issued').length)"
-            subtitle="No período"
-            icon="ri-file-text-line"
+            :value="String(issuedThisMonth)"
+            subtitle="Neste mês"
+            icon="lucide-file-text"
             color="info"
           />
         </VCol>

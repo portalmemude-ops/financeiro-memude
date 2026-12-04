@@ -1,9 +1,21 @@
 import { getNfseConfig } from '../../utils/nfse/config'
 import { isCertificateConfigured, loadCertificate } from '../../utils/nfse/certificate'
-import { enforceRateLimit, requireAuthenticatedUser } from '../../utils/security'
+import { isUuid } from '../../utils/hardening'
+import { type CompanyRole, enforceRateLimit, requireAnyCompanyRole, requireCompanyRole } from '../../utils/security'
+
+// Leitura da situação da integração: qualquer perfil que vê a tela de notas
+// (corretor não vê). Emitir/cancelar continuam restritos a admin/financeiro.
+const STATUS_ROLES: CompanyRole[] = ['super_admin', 'admin', 'financial', 'accountant', 'viewer']
 
 export default defineEventHandler(async event => {
-  const user = await requireAuthenticatedUser(event)
+  const companyId = getQuery(event).companyId?.toString()
+  if (companyId && !isUuid(companyId))
+    throw createError({ statusCode: 400, message: 'Empresa inválida.' })
+
+  // O front chama sem parâmetros; com companyId, a checagem é na empresa informada.
+  const user = companyId
+    ? (await requireCompanyRole(event, companyId, STATUS_ROLES)).user
+    : await requireAnyCompanyRole(event, STATUS_ROLES)
 
   enforceRateLimit(event, user.id, 30)
 

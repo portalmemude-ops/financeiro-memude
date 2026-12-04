@@ -5,6 +5,7 @@ import type { FunnelCard, FunnelStage } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Funil de Vendas' })
 
@@ -58,11 +59,19 @@ function onDragEnd() {
   draggingId.value = null
   dragOverStage.value = null
 }
-function onDrop(stage: FunnelStage) {
-  if (draggingId.value)
-    finance.moveFunnelCard(draggingId.value, stage)
+async function onDrop(stage: FunnelStage) {
+  const id = draggingId.value
+
   draggingId.value = null
   dragOverStage.value = null
+  if (!id)
+    return
+  try {
+    await finance.moveFunnelCard(id, stage)
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível mover o card.')
+  }
 }
 
 // 👉 Métricas de conversão
@@ -117,12 +126,29 @@ function openEdit(c: FunnelCard) {
   editing.value = structuredClone(toRaw(c))
   dialog.value = true
 }
-function save() {
+const saving = ref(false)
+
+async function save() {
   // lead exige ao menos o nome do contato
-  if (!editing.value.contactName?.trim())
+  if (!editing.value.contactName?.trim()) {
+    notify.error('Informe o nome do contato.')
+
     return
-  finance.saveFunnelCard(editing.value)
-  dialog.value = false
+  }
+  if (saving.value)
+    return
+  saving.value = true
+  try {
+    await finance.saveFunnelCard(editing.value)
+    notify.success('Card salvo.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar o card.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -131,7 +157,7 @@ function save() {
     <AppPageHeader
       title="Funil de Vendas"
       subtitle="Pipeline visual — arraste os cards entre estágios"
-      icon="ri-filter-3-line"
+      icon="lucide-filter"
     >
       <template #actions>
         <VSelect
@@ -147,7 +173,7 @@ function save() {
         />
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo lead
@@ -173,7 +199,7 @@ function save() {
           <KpiCard
             title="Leads no funil"
             :value="String(conversion.total)"
-            icon="ri-user-search-line"
+            icon="lucide-user-search"
             color="info"
           />
         </VCol>
@@ -184,7 +210,7 @@ function save() {
           <KpiCard
             title="Valor em pipeline"
             :value="formatBRLCompact(conversion.pipelineValue)"
-            icon="ri-funds-line"
+            icon="lucide-trending-up"
             color="primary"
           />
         </VCol>
@@ -195,7 +221,7 @@ function save() {
           <KpiCard
             title="Taxa de fechamento"
             :value="`${conversion.closeRate}%`"
-            icon="ri-percent-line"
+            icon="lucide-percent"
             color="success"
           />
         </VCol>
@@ -218,7 +244,6 @@ function save() {
               <VChip
                 :color="m.color"
                 size="small"
-                label
                 class="mb-2"
               >
                 {{ m.label }}
@@ -254,7 +279,6 @@ function save() {
               <VChip
                 :color="col.color"
                 size="small"
-                label
               >
                 {{ col.label }}
               </VChip>
@@ -282,7 +306,7 @@ function save() {
                   <span class="font-weight-medium">{{ card.contactName }}</span>
                   <VIcon
                     v-if="canEditCard(card)"
-                    icon="ri-draggable"
+                    icon="lucide-grip-vertical"
                     size="16"
                     class="text-disabled"
                   />
@@ -294,15 +318,14 @@ function save() {
                   <span class="text-body-2 font-weight-medium text-primary">{{ formatBRLCompact(card.estimatedValue ?? 0) }}</span>
                   <VChip
                     size="x-small"
-                    label
-                    color="secondary"
+                    color="default"
                   >
                     {{ daysInStage(card) }}d
                   </VChip>
                 </div>
                 <div class="text-caption text-disabled mt-1">
                   <VIcon
-                    icon="ri-user-line"
+                    icon="lucide-user"
                     size="12"
                   /> {{ finance.employeeName(card.brokerId) }}
                 </div>
@@ -339,6 +362,7 @@ function save() {
               <VTextField
                 v-model="editing.contactName"
                 label="Nome do contato"
+                :rules="[requiredRule]"
               />
             </VCol>
             <VCol
@@ -404,13 +428,16 @@ function save() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

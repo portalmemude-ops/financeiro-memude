@@ -5,6 +5,7 @@ import type { Employee } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Colaboradores' })
 
@@ -64,6 +65,7 @@ const statusOptions = [
 // 👉 Dialog
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<Employee>>({})
 
 const showSalary = computed(() =>
@@ -74,6 +76,18 @@ function openNew() {
   editing.value = { employmentType: 'clt', status: 'active', bankInfo: {} }
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (!app.isReadOnly)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
+
 function openEdit(e: Employee) {
   editing.value = structuredClone(toRaw(e))
   if (!editing.value.bankInfo)
@@ -82,10 +96,20 @@ function openEdit(e: Employee) {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveEmployee(editing.value)
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveEmployee(editing.value)
+    notify.success('Colaborador salvo.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar o colaborador.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -94,12 +118,12 @@ async function save() {
     <AppPageHeader
       title="Colaboradores"
       subtitle="Equipe, corretores e prestadores"
-      icon="ri-team-line"
+      icon="lucide-users"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo colaborador
@@ -115,7 +139,7 @@ async function save() {
         <KpiCard
           title="Colaboradores ativos"
           :value="String(totalActive)"
-          icon="ri-user-follow-line"
+          icon="lucide-user-plus"
           color="success"
         />
       </VCol>
@@ -126,7 +150,7 @@ async function save() {
         <KpiCard
           title="Folha CLT (ativos)"
           :value="formatBRL(payrollClt)"
-          icon="ri-bank-card-line"
+          icon="lucide-credit-card"
           color="info"
         />
       </VCol>
@@ -137,7 +161,7 @@ async function save() {
         <KpiCard
           title="Folha PJ (ativos)"
           :value="formatBRL(payrollPj)"
-          icon="ri-briefcase-line"
+          icon="lucide-briefcase"
           color="warning"
         />
       </VCol>
@@ -148,7 +172,8 @@ async function save() {
         <VTextField
           v-model="search"
           placeholder="Buscar por nome ou e-mail"
-          prepend-inner-icon="ri-search-line"
+          aria-label="Buscar por nome ou e-mail"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 320px;"
           clearable
@@ -201,10 +226,7 @@ async function save() {
         </template>
 
         <template #item.employmentType="{ item }">
-          <VChip
-            size="small"
-            label
-          >
+          <VChip size="small">
             {{ employmentTypeLabels[item.employmentType] }}
           </VChip>
         </template>
@@ -227,7 +249,7 @@ async function save() {
               aria-label="Editar colaborador"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar
               </VTooltip>
@@ -375,13 +397,16 @@ async function save() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

@@ -1,4 +1,5 @@
 import { requireCompanyRole } from '../../../utils/security'
+import { isSafeLegacyPath } from '../../../utils/hardening'
 import { ATTACHMENT_BUCKET } from '../../../utils/storage'
 import { serviceRoleClient } from '../../../utils/service-client'
 
@@ -6,7 +7,9 @@ export default defineEventHandler(async event => {
   const query = getQuery(event)
   const companyId = query.companyId?.toString()
   const path = query.path?.toString()
-  if (!companyId || !path || !path.startsWith(`${companyId}/`) || path.includes('..'))
+
+  // Só caminhos no formato exato do envio antigo, sempre dentro da pasta da empresa.
+  if (!companyId || !path || !isSafeLegacyPath(path, companyId))
     throw createError({ statusCode: 400, message: 'Referência de anexo inválida.' })
   await requireCompanyRole(event, companyId, ['super_admin', 'admin', 'financial', 'accountant', 'viewer'])
 

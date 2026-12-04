@@ -2,9 +2,11 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import type { H3Event } from 'h3'
 import { type SupabaseClient, createClient } from '@supabase/supabase-js'
-import { coreCommissionStatus, coreSaleBuyer } from '../../utils/coreSaleMapping'
+import { commissionValues, coreCommissionStatus, coreSaleBuyer, saleParts } from '../../utils/coreSaleMapping'
 import { type IncrementalCursor, incrementalSince, nextIncrementalCursor } from '../../utils/coreSyncSchedule'
+import { syncSaleFinance } from './core-sale-finance'
 import { requireCompanyRole } from './security'
+import { safeEqual } from './hardening'
 import { serviceRoleClient } from './service-client'
 
 export const PORTAL_MEMUDE_COMPANY_ID = '5f82f8ea-a7dd-4e8f-b3a4-6b418740d0c6'
@@ -74,6 +76,7 @@ interface CoreSale {
   corretor_id: string | null
   valor_imovel: number
   comissao_percentual: number
+  imposto_percentual?: number | null
   valor_comissao_bruta: number | null
   valor_imposto: number | null
   valor_comissao_liquida: number | null
@@ -83,6 +86,8 @@ interface CoreSale {
   data_venda: string
   data_pagamento: string | null
   observacoes: string | null
+  torre?: string | null
+  unidade?: string | null
   updated_at: string | null
 }
 
@@ -274,6 +279,23 @@ async function idMap(finance: SupabaseClient, table: 'employees' | 'developments
   }
 }
 
+// Nome de cada registro do Core já espelhado aqui (empreendimento, corretor).
+async function nameMap(finance: SupabaseClient, table: 'employees' | 'developments', externalColumn: string, nameColumn: string) {
+  const result = new Map<string, string>()
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await finance.from(table).select(`${externalColumn},${nameColumn}`)
+      .eq('company_id', PORTAL_MEMUDE_COMPANY_ID).not(externalColumn, 'is', null).order('id').range(offset, offset + PAGE_SIZE - 1)
+
+    if (error)
+      throw new Error(`Falha ao consultar nomes de ${table}: ${error.message}`)
+    const rows = (data ?? []) as unknown as Array<Record<string, unknown>>
+    for (const row of rows)
+      result.set(String(row[externalColumn]), String(row[nameColumn] ?? ''))
+    if (rows.length < PAGE_SIZE)
+      return result
+  }
+}
+
 // Comprador de cada venda: lido dos clientes já espelhados aqui no Financeiro
 // (a etapa de leads roda antes). Antes, a lista inteira de leads era baixada
 // do Core uma segunda vez só para isso.
@@ -305,24 +327,13 @@ async function ignoredSaleIds(finance: SupabaseClient) {
   return new Set(((data ?? []) as Array<{ core_id: string }>).map(row => String(row.core_id)))
 }
 
-// Comissão líquida (bruta - imposto da NF): é o valor que entra no caixa.
-function netCommissionFields(row: CoreSale) {
-  if (row.valor_comissao_liquida == null)
-    return {}
-
-  return {
-    tax_amount: Math.round(Number(row.valor_imposto ?? 0) * 100) / 100,
-    net_amount: Math.round(Number(row.valor_comissao_liquida) * 100) / 100,
-  }
-}
-
 async function syncSales(core: CoreSource, finance: SupabaseClient) {
   const ignored = await ignoredSaleIds(finance)
 
   const exported = await fetchAll<CoreSale>(
     core,
     'vendas',
-    'id,lead_id,empreendimento_id,corretor_id,valor_imovel,comissao_percentual,imposto_percentual,valor_comissao_bruta,valor_imposto,valor_comissao_liquida,is_venda_direta,comprovantes,valor_corretor,valor_memude,status,data_venda,data_pagamento,observacoes,updated_at',
+    'id,lead_id,empreendimento_id,corretor_id,valor_imovel,comissao_percentual,imposto_percentual,valor_comissao_bruta,valor_imposto,valor_comissao_liquida,is_venda_direta,comprovantes,valor_corretor,valor_memude,status,data_venda,data_pagamento,observacoes,torre,unidade,updated_at',
   )
 
   const rows = exported.filter(row => !ignored.has(row.id))
@@ -335,6 +346,8 @@ async function syncSales(core: CoreSource, finance: SupabaseClient) {
     company_id: PORTAL_MEMUDE_COMPANY_ID,
     core_venda_id: row.id,
     core_lead_id: row.lead_id,
+    tower: saleParts(row).tower,
+    unit_number: saleParts(row).unit,
     ...coreSaleBuyer(buyerMap.get(row.lead_id)),
     core_payload: row,
     development_id: developments.get(row.empreendimento_id) ?? null,
@@ -360,9 +373,11 @@ async function syncSales(core: CoreSource, finance: SupabaseClient) {
     company_id: PORTAL_MEMUDE_COMPANY_ID,
     core_venda_id: row.id,
     sale_id: sales.get(row.id) ?? null,
-    total_amount: row.valor_comissao_bruta ?? (Number(row.valor_imovel) * Number(row.comissao_percentual) / 100),
 
-    ...netCommissionFields(row),
+    // Bruta, imposto e líquida pela mesma regra da função core-sync (2 casas).
+    total_amount: commissionValues(row).gross,
+    tax_amount: commissionValues(row).tax,
+    net_amount: commissionValues(row).net,
     receipt_type: 'launch_passthrough',
     status: coreCommissionStatus(row.status),
     notes: 'Comissão sincronizada automaticamente do MeMude Core.',
@@ -375,6 +390,16 @@ async function syncSales(core: CoreSource, finance: SupabaseClient) {
     if (error)
       throw new Error(`Falha ao sincronizar comissões: ${error.message}`)
   }
+
+  // Contas a receber, repasse e divisão das vendas a partir de 31/10/2026.
+  await syncSaleFinance(finance, rows, {
+    companyId: PORTAL_MEMUDE_COMPANY_ID,
+    saleIds: sales,
+    employeeIds: employees,
+    buyerNames: new Map([...buyerMap].map(([id, buyer]) => [id, buyer.nome])),
+    developmentNames: await nameMap(finance, 'developments', 'core_empreendimento_id', 'name'),
+    brokerNames: await nameMap(finance, 'employees', 'core_corretor_id', 'full_name'),
+  })
 
   return rows.length
 }
@@ -441,13 +466,18 @@ export async function syncCore(event?: H3Event, options: SyncCoreOptions = {}) {
   }
 }
 
+/**
+ * Sincronização manual: segredo estático (chamada servidor a servidor) ou
+ * super_admin do Portal MeMude, o mesmo perfil que o front libera para a tela
+ * /integracao-core (middleware/route-guard.global.ts).
+ */
 export async function authorizeCoreSync(event: H3Event) {
   const config = useRuntimeConfig(event)
   const supplied = getHeader(event, 'x-integration-secret') || getHeader(event, 'authorization')?.replace(/^Bearer\s+/i, '')
-  if (config.integrationSyncSecret && supplied === config.integrationSyncSecret)
+  if (config.integrationSyncSecret && safeEqual(supplied, config.integrationSyncSecret))
     return
 
-  await requireCompanyRole(event, PORTAL_MEMUDE_COMPANY_ID, ['super_admin', 'admin'])
+  await requireCompanyRole(event, PORTAL_MEMUDE_COMPANY_ID, ['super_admin'])
 }
 
 export function verifyCoreWebhook(event: H3Event, rawBody: string) {

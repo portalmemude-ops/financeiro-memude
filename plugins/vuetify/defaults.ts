@@ -1,13 +1,10 @@
+// Padrões visuais iguais aos do MeMude Connect: botões em pílula, cartões com
+// borda fina lilás e quase nenhuma sombra, campos com cantos de 14 px.
 export default {
   IconBtn: {
     icon: true,
     color: 'default',
     variant: 'text',
-  },
-  VAlert: {
-    VBtn: {
-      color: undefined,
-    },
   },
   VAvatar: {
     // ℹ️ Remove after next release
@@ -18,20 +15,27 @@ export default {
     color: 'primary',
   },
   VBtn: {
-    // set v-btn default color to primary
     color: 'primary',
+    rounded: 'pill',
+  },
+  VCard: {
+    elevation: 0,
+    rounded: 'xl',
+  },
+  VDialog: {
+    scrollable: true,
   },
   VChip: {
     elevation: 0,
+    rounded: 'pill',
+    size: 'small',
   },
   VDataTable: {
     // Vuetify 3.7 define `mobile: false` por padrão, o que impede a detecção
     // automática do breakpoint. `null` devolve o controle ao useDisplay.
     mobile: null,
     mobileBreakpoint: 'md',
-  },
-  VMenu: {
-    offset: '2px',
+    hover: true,
   },
   VPagination: {
     density: 'comfortable',
@@ -145,5 +149,18 @@ export default {
   },
   VNavigationDrawer: {
     touchless: true,
+  },
+  VAlert: {
+    variant: 'tonal',
+    rounded: 'lg',
+    VBtn: {
+      color: undefined,
+    },
+  },
+  VList: {
+    rounded: 'lg',
+  },
+  VMenu: {
+    offset: '4px',
   },
 }

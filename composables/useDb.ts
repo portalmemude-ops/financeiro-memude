@@ -54,6 +54,18 @@ function employeeFromRow(row: Record<string, unknown>): Employee {
   } as unknown as Employee
 }
 
+/** Dados de uma baixa de conta a pagar (pagamento). */
+export interface SettleInput {
+  amount: number
+
+  /** Instante do pagamento (ISO). Sem ele, vale o momento do clique. */
+  settledAt?: string
+  method?: string
+  account?: string
+  proofUrl?: string
+  requestId?: string
+}
+
 export function useDb() {
   const supabase = useSupabaseClient<Database>()
 
@@ -253,6 +265,8 @@ export function useDb() {
         installment_number: item.installmentNumber,
         total_installments: item.totalInstallments,
         parent_payable_id: item.parentPayableId,
+        account: item.account,
+        payment_method: item.paymentMethod,
         notes: item.notes,
         status: 'open',
       }))
@@ -304,13 +318,15 @@ export function useDb() {
       return camelize(data as Record<string, unknown>) as unknown as Receivable
     },
 
-    async settlePayable(id: string, amount: number, proofUrl?: string) {
+    async settlePayable(id: string, input: SettleInput) {
       const { data, error } = await db.rpc('settle_payable', {
         target_id: id,
-        settle_amount: amount,
-        settle_at: new Date().toISOString(),
-        proof: proofUrl,
-        request_key: crypto.randomUUID(),
+        settle_amount: input.amount,
+        settle_at: input.settledAt ?? new Date().toISOString(),
+        method: input.method || null,
+        account_name: input.account?.trim() || null,
+        proof: input.proofUrl,
+        request_key: input.requestId ?? crypto.randomUUID(),
       })
 
       if (error)
@@ -407,6 +423,54 @@ export function useDb() {
         throw new Error(error.message)
 
       return (data as Record<string, unknown>[]).map(row => camelize(row) as unknown as Settlement)
+    },
+
+    /**
+     * Só as movimentações e baixas de UMA conta (a pagar ou a receber) ou de
+     * uma transferência. Depois de uma baixa não é preciso baixar o caixa
+     * inteiro de novo: basta trocar estas linhas.
+     */
+    async loadLedgerFor(filter: { payableId?: string; receivableId?: string; transferId?: string }) {
+      const [column, value] = filter.payableId
+        ? ['payable_id', filter.payableId]
+        : filter.receivableId ? ['receivable_id', filter.receivableId] : ['transfer_id', filter.transferId]
+
+      const [transactions, settlements] = await Promise.all([
+        db.from('transactions').select('*').eq('company_id', companyId()).eq(column, value),
+        column === 'transfer_id'
+          ? Promise.resolve({ data: [], error: null })
+          : db.from('settlements').select('*').eq('company_id', companyId()).eq(column, value),
+      ])
+
+      if (transactions.error)
+        throw new Error(transactions.error.message)
+      if (settlements.error)
+        throw new Error(settlements.error.message)
+
+      return {
+        transactions: (transactions.data as Record<string, unknown>[]).map(row => camelize(row) as unknown as Transaction),
+        settlements: (settlements.data as Record<string, unknown>[]).map(row => camelize(row) as unknown as Settlement),
+      }
+    },
+
+    /** Comissões, parcelas e divisões (tabelas pequenas) depois de uma baixa ligada a comissão. */
+    async loadCommissionTables() {
+      const [commissions, installments, splits] = await Promise.all([
+        db.from('commissions').select('*').eq('company_id', companyId()),
+        db.from('commission_installments').select('*'),
+        db.from('commission_splits').select('*'),
+      ])
+
+      for (const result of [commissions, installments, splits]) {
+        if (result.error)
+          throw new Error(result.error.message)
+      }
+
+      return {
+        commissions: (commissions.data as Record<string, unknown>[]).map(camelize),
+        installments: (installments.data as Record<string, unknown>[]).map(camelize),
+        splits: (splits.data as Record<string, unknown>[]).map(camelize),
+      }
     },
 
     async reverseReceivableSettlement(settlementId: string, reason: string, requestId: string) {

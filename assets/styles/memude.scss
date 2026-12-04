@@ -1,0 +1,464 @@
+// ============================================================================
+// Identidade MeMude — acabamento igual ao MeMude Connect.
+//
+// Importado pelo plugin do Vuetify (entra no CSS principal, não some na
+// navegação). Cores vêm sempre das variáveis do tema, então o modo escuro
+// funciona sem regras duplicadas.
+// ============================================================================
+
+html,
+body {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", roboto, arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body,
+.v-application {
+  background: rgb(var(--v-theme-background));
+  color: rgb(var(--v-theme-on-background));
+}
+
+::placeholder {
+  color: rgb(var(--v-theme-muted-foreground)) !important;
+  opacity: 0.85;
+}
+
+h1,
+h2,
+h3,
+.text-h1,
+.text-h2,
+.text-h3,
+.text-h4,
+.text-h5 {
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums,
+.v-data-table td.text-end,
+.v-table td.text-end {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-muted {
+  color: rgb(var(--v-theme-muted-foreground)) !important;
+}
+
+// ---- Botões: pílula, peso 700, sem caixa alta --------------------------------
+.v-btn {
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.v-btn:not(.v-btn--icon) {
+  border-radius: 9999px;
+}
+
+.v-btn--variant-elevated,
+.v-btn--variant-flat {
+  box-shadow: none !important;
+}
+
+.v-btn--variant-outlined {
+  border-color: rgb(var(--v-theme-grey-200));
+}
+
+.v-btn--variant-outlined.text-primary {
+  border-color: rgb(var(--v-theme-primary));
+  border-width: 1.5px;
+}
+
+.v-btn--variant-outlined:not(.text-primary, .text-error, .text-success):hover {
+  background: rgb(var(--v-theme-accent));
+  color: rgb(var(--v-theme-primary)) !important;
+}
+
+.v-btn--icon.v-btn--density-default {
+  border-radius: 9999px;
+}
+
+// ---- Cartões: borda fina lilás, sombra mínima, cantos de 20 px ---------------
+.v-card {
+  border: 1px solid rgb(var(--v-theme-grey-200));
+  box-shadow: 0 1px 2px rgba(var(--v-shadow-key-umbra-color), 0.05) !important;
+}
+
+.v-card .v-card {
+  box-shadow: none !important;
+}
+
+.v-card-title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.v-card-subtitle {
+  color: rgb(var(--v-theme-muted-foreground));
+  opacity: 1;
+}
+
+// ---- Diálogos: cantos de 22 px e véu roxo translúcido ------------------------
+.v-overlay__scrim {
+  background: rgb(var(--v-theme-on-background));
+}
+
+.v-dialog > .v-overlay__content > .v-card {
+  border-radius: 22px !important;
+  box-shadow: 0 14px 30px rgba(var(--v-shadow-key-umbra-color), 0.16) !important;
+}
+
+.v-dialog .v-card-title {
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+// ---- Campos: borda #A39CBB, foco roxo com anel de 3 px ------------------------
+.v-field--variant-outlined {
+  --v-field-border-opacity: 1;
+
+  background: rgb(var(--v-theme-surface));
+}
+
+.v-field--variant-outlined .v-field__outline {
+  color: rgb(var(--v-theme-field));
+}
+
+.v-field--variant-outlined.v-field--focused .v-field__outline {
+  --v-field-border-width: 1px;
+
+  color: rgb(var(--v-theme-primary));
+}
+
+.v-field--variant-outlined.v-field--focused {
+  box-shadow: 0 0 0 3px rgba(var(--v-theme-primary), 0.15);
+}
+
+.v-field--error.v-field--variant-outlined .v-field__outline {
+  color: rgb(var(--v-theme-error));
+}
+
+// ---- Tabelas: cabeçalho em caixa alta discreta, sem listras ------------------
+.v-table {
+  background: transparent;
+}
+
+.v-table > .v-table__wrapper > table > thead > tr > th,
+.v-data-table .v-data-table__th {
+  background: rgba(var(--v-theme-muted), 0.6) !important;
+  color: rgb(var(--v-theme-muted-foreground)) !important;
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.v-table > .v-table__wrapper > table > tbody > tr > td,
+.v-table > .v-table__wrapper > table > thead > tr > th {
+  border-color: rgb(var(--v-theme-grey-200)) !important;
+}
+
+// Texto longo quebra linha; números, datas e ações nunca quebram. Assim Valor
+// e Status cabem na tela de 1280 px sem rolar a tabela para o lado.
+.v-data-table .v-data-table__td {
+  white-space: normal;
+}
+
+.v-data-table .v-data-table__td:first-child {
+  min-inline-size: 11rem;
+}
+
+// Valores em R$ usam espaço não separável (Intl), então o número nunca se
+// separa do símbolo; só a linha de apoio (ex.: "Restante") desce.
+.v-data-table .v-data-table__td.v-data-table-column--align-end {
+  font-variant-numeric: tabular-nums;
+}
+
+// Botões de ícone nas linhas com 32 px, como no Connect (no celular, 44 px).
+@media (min-width: 600px) {
+  .v-data-table .v-data-table__td .v-btn--icon.v-btn--density-default {
+    block-size: 32px;
+    inline-size: 32px;
+  }
+
+  .v-data-table .v-data-table__td .v-btn--icon .v-icon {
+    font-size: 18px;
+  }
+}
+
+.v-data-table .v-data-table__tr:hover > td,
+.v-table--hover > .v-table__wrapper > table > tbody > tr:hover > td {
+  background: rgba(var(--v-theme-muted), 0.6);
+}
+
+.v-data-table-footer {
+  border-block-start: 1px solid rgb(var(--v-theme-grey-200));
+  color: rgb(var(--v-theme-muted-foreground));
+  font-size: 0.8125rem;
+}
+
+// ---- Abas: trilho lilás, aba ativa branca em pílula --------------------------
+.v-tabs:not(.v-tabs--vertical) {
+  padding: 4px;
+  border-radius: 16px;
+  background: rgb(var(--v-theme-accent));
+  block-size: auto !important;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+
+.v-tabs:not(.v-tabs--vertical) .v-tab.v-btn {
+  border-radius: 12px !important;
+  color: rgb(var(--v-theme-muted-foreground));
+  font-weight: 600;
+  min-block-size: 2.25rem;
+}
+
+.v-tabs:not(.v-tabs--vertical) .v-tab.v-tab--selected {
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 1px 2px rgba(var(--v-shadow-key-umbra-color), 0.08);
+  color: rgb(var(--v-theme-primary)) !important;
+  font-weight: 800;
+}
+
+.v-tabs:not(.v-tabs--vertical) .v-tab__slider {
+  display: none;
+}
+
+// ---- Selos de status: pílula com contorno interno -------------------------------
+.v-chip {
+  font-weight: 600;
+}
+
+.v-chip.v-chip--variant-tonal {
+  box-shadow: inset 0 0 0 1px currentcolor;
+
+  --v-activated-opacity: 0.1;
+}
+
+.v-chip.v-chip--variant-tonal .v-chip__underlay {
+  opacity: 0.1;
+}
+
+// ---- Avisos, menus e dicas ------------------------------------------------------
+.v-alert {
+  border-radius: 14px;
+}
+
+.v-menu > .v-overlay__content > .v-list,
+.v-menu > .v-overlay__content > .v-card {
+  border: 1px solid rgb(var(--v-theme-grey-200));
+  border-radius: 14px !important;
+  box-shadow: 0 4px 12px rgba(var(--v-shadow-key-umbra-color), 0.08) !important;
+}
+
+.v-tooltip > .v-overlay__content {
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.v-snackbar__wrapper {
+  border-radius: 14px;
+}
+
+// ---- Gráficos (ApexCharts): tooltip legível em claro e escuro ------------------
+.apexcharts-canvas {
+  .apexcharts-tooltip,
+  .apexcharts-tooltip.apexcharts-theme-light,
+  .apexcharts-tooltip.apexcharts-theme-dark,
+  .apexcharts-xaxistooltip,
+  .apexcharts-yaxistooltip {
+    border-color: rgb(var(--v-theme-grey-200));
+    background: rgb(var(--v-theme-surface));
+    box-shadow: 0 4px 12px rgba(var(--v-shadow-key-umbra-color), 0.12);
+    color: rgb(var(--v-theme-on-surface));
+  }
+
+  .apexcharts-tooltip-title {
+    border-color: rgb(var(--v-theme-grey-200));
+    background: rgb(var(--v-theme-muted));
+    color: rgb(var(--v-theme-on-surface));
+    font-weight: 700;
+  }
+
+  .apexcharts-tooltip-text,
+  .apexcharts-tooltip-text-y-label,
+  .apexcharts-tooltip-text-y-value,
+  .apexcharts-xaxistooltip-text,
+  .apexcharts-yaxistooltip-text {
+    color: rgb(var(--v-theme-on-surface));
+  }
+
+  .apexcharts-xaxistooltip-bottom::before {
+    border-bottom-color: rgb(var(--v-theme-grey-200));
+  }
+
+  .apexcharts-xaxistooltip-bottom::after {
+    border-bottom-color: rgb(var(--v-theme-surface));
+  }
+}
+
+// ---- Celular ------------------------------------------------------------------
+@media (max-width: 599.98px) {
+  // Alvos de toque de 44 px.
+  .v-btn {
+    min-block-size: 2.75rem;
+  }
+
+  .v-btn.v-btn--icon {
+    block-size: 2.75rem !important;
+    inline-size: 2.75rem !important;
+  }
+
+  // Barras de filtro empilham: cada campo ocupa a linha inteira.
+  .app-shell__page .v-card-text.d-flex.flex-wrap > .v-input,
+  .app-shell__page .v-card-text.d-flex.flex-wrap > .v-field,
+  .app-shell__page .v-card-text.d-flex.flex-wrap > .v-btn-toggle {
+    flex: 1 1 100%;
+    max-inline-size: 100% !important;
+  }
+
+  // Cabeçalho de cartão: título em cima, ações embaixo.
+  .v-card-item.v-card-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 0.5rem;
+  }
+
+  .v-card-item .v-card-item__append {
+    padding-inline-start: 0;
+  }
+
+  // Diálogos ocupam a tela sem estourar.
+  .v-dialog > .v-overlay__content {
+    margin: 0.75rem !important;
+    max-block-size: calc(100dvh - 1.5rem) !important;
+    max-inline-size: calc(100vw - 1.5rem) !important;
+  }
+
+  .v-dialog .v-card-actions {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  // Tabelas de dados viram cartões, uma linha por título.
+  .v-data-table .v-data-table__tr--mobile {
+    display: block;
+    overflow: hidden;
+    border: 1px solid rgb(var(--v-theme-grey-200));
+    border-radius: 16px;
+    margin: 0.75rem;
+  }
+
+  .v-data-table .v-data-table__tr--mobile > td {
+    display: grid;
+    align-items: flex-start;
+    gap: 0.75rem;
+    grid-template-columns: minmax(5.5rem, 38%) minmax(0, 1fr);
+    min-block-size: 2.75rem;
+    padding-block: 0.625rem;
+    white-space: normal;
+  }
+
+  .v-data-table .v-data-table-footer {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+  }
+
+  .v-tabs:not(.v-tabs--vertical) {
+    inline-size: 100%;
+  }
+
+  .v-alert,
+  .v-card-text,
+  .v-list-item-title,
+  .v-list-item-subtitle {
+    overflow-wrap: anywhere;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Filtros VBtnToggle com rótulos de texto (Todos/Ativos/Inativos, Fornecedor/
+// Colaborador etc.). O template Materio força `inline-size` fixa (36px em
+// density compact, 52px normal) em TODO `.v-btn-toggle .v-btn`, supondo toggles
+// só-ícone — o que espreme os botões e SOBREPÕE os rótulos de texto. Aqui
+// liberamos a largura para o conteúdo. A classe repetida eleva a especificidade
+// (0,4,0) para vencer a regra `!important` do template (body ... = 0,3,1),
+// independente da ordem de carga.
+.v-btn-toggle.v-btn-toggle .v-btn.v-btn {
+  inline-size: auto !important;
+  min-inline-size: 2.75rem !important;
+  padding-inline: 1rem !important;
+}
+
+.account-dialog__header {
+  padding-block-end: 0.5rem;
+}
+
+.account-dialog__body {
+  padding-block-start: 0.75rem;
+}
+
+.account-dialog__choice {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.account-dialog__choice > .v-label {
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.account-dialog__choice-toggle.v-btn-toggle {
+  align-items: stretch;
+  block-size: auto !important;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 0.75rem !important;
+  display: flex;
+  gap: 0.5rem;
+  inline-size: fit-content;
+  padding: 0.375rem;
+}
+
+.account-dialog__choice-toggle.v-btn-toggle .v-btn.v-btn {
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+  border-radius: 0.5rem !important;
+  min-block-size: 2.75rem;
+  padding-inline: 1.25rem !important;
+}
+
+.account-dialog__choice-toggle.v-btn-toggle .v-btn.v-btn--active {
+  border-color: rgb(var(--v-theme-primary)) !important;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary)) !important;
+}
+
+@media (max-width: 599.98px) {
+  .account-dialog__header {
+    padding-block-end: 0.25rem;
+  }
+
+  .account-dialog__body {
+    padding-block-start: 0.625rem;
+  }
+
+  .account-dialog__choice-toggle.v-btn-toggle {
+    inline-size: 100%;
+    overflow-x: visible;
+  }
+
+  .account-dialog__choice-toggle.v-btn-toggle .v-btn.v-btn {
+    flex: 1 1 0;
+    min-inline-size: 0 !important;
+    padding-inline: 0.75rem !important;
+  }
+}
+

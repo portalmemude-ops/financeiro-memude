@@ -1,53 +1,40 @@
+import { canAccess, routeAccess } from '@/layouts/components/navigation'
 import { useAppStore } from '@/stores/app'
 
 // ============================================================================
-// Guarda de rota por empresa/perfil. Complementa a ocultação cosmética do menu:
-// impede acesso por URL direta a páginas fora do escopo do perfil/empresa atual.
-// A autorização efetiva também é aplicada por RLS e pelos endpoints server-side.
+// Guarda de rota por perfil e empresa. Usa o MESMO mapa do menu lateral
+// (layouts/components/navigation.ts), então o que não aparece no menu também
+// não abre pelo endereço. A autorização de verdade continua no banco (RLS) e
+// nas rotas do servidor; isto evita telas que o perfil não deveria ver.
 // ============================================================================
 
-// páginas comerciais existem apenas para a imobiliária
-const commercialRoutes = new Set([
-  '/vendas',
-  '/funil',
-  '/empreendimentos',
-  '/comissoes',
-  '/portal-corretor',
-])
-
-// corretor só opera o próprio universo (portal, funil, vendas) — bloqueia gestão
-const brokerBlocked = new Set([
-  '/contas-a-pagar',
-  '/contas-a-receber',
-  '/fluxo-de-caixa',
-  '/contas-bancarias',
-  '/plano-de-contas',
-  '/centros-de-custo',
-  '/fornecedores',
-  '/colaboradores',
-  '/notas-fiscais',
-  '/relatorios',
-  '/configuracoes',
-  '/importador',
-  '/auditoria',
-  '/dashboard-consolidado',
-  '/empreendimentos',
-  '/comissoes',
-  '/integracao-core',
-])
+const openPaths = new Set(['/login', '/register', '/aceitar-convite', '/sem-acesso', '/minha-conta', '/notificacoes'])
 
 export default defineNuxtRouteMiddleware(to => {
+  if (openPaths.has(to.path))
+    return
+
+  const access = routeAccess(to.path)
+  if (!access)
+    return
+
   const app = useAppStore()
-  const path = to.path
 
-  // páginas comerciais indisponíveis para empresa do tipo agência
-  if (commercialRoutes.has(path) && !app.isRealEstate)
-    return navigateTo('/dashboard')
+  const ctx = {
+    isBroker: app.isBroker,
+    isReadOnly: app.isReadOnly,
+    canManageFinance: app.canManageFinance,
+    isSuperAdmin: app.isSuperAdmin,
+    isRealEstate: app.isRealEstate,
+  }
 
-  // corretor não acessa páginas de gestão financeira/administrativa
-  if (app.isBroker && brokerBlocked.has(path))
-    return navigateTo('/portal-corretor')
+  if (canAccess(access, ctx))
+    return
 
-  if (path === '/integracao-core' && !app.isSuperAdmin)
-    return navigateTo('/dashboard')
+  const home = app.isBroker ? '/portal-corretor' : '/dashboard'
+  const homeAccess = routeAccess(home)
+  if (home === to.path || (homeAccess && !canAccess(homeAccess, ctx)))
+    return navigateTo('/sem-acesso')
+
+  return navigateTo(home)
 })

@@ -89,12 +89,12 @@ const taxRegimeOptions = computed(() =>
   Object.entries(taxRegimeLabels).map(([value, title]) => ({ title, value })),
 )
 
+const notify = useNotify()
 const savingCompany = ref(false)
-const companyMessage = ref('')
+const savingInvoice = ref(false)
 
 async function saveCompany() {
   savingCompany.value = true
-  companyMessage.value = ''
 
   const patch = {
     name: form.value.name,
@@ -131,7 +131,10 @@ async function saveCompany() {
       tax_regime: patch.taxRegime,
     })
     app.updateCompany(app.currentCompany.id, patch)
-    companyMessage.value = 'Dados da empresa salvos.'
+    notify.success('Dados da empresa salvos.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar os dados da empresa.')
   }
   finally {
     savingCompany.value = false
@@ -141,8 +144,18 @@ async function saveCompany() {
 async function saveInvoiceConfig() {
   const invoiceConfig = { ...form.value.invoiceConfig }
 
-  await db.saveCompany(app.currentCompany.id, { invoice_config: invoiceConfig })
-  app.updateCompany(app.currentCompany.id, { invoiceConfig })
+  savingInvoice.value = true
+  try {
+    await db.saveCompany(app.currentCompany.id, { invoice_config: invoiceConfig })
+    app.updateCompany(app.currentCompany.id, { invoiceConfig })
+    notify.success('Configuração de NFS-e salva.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar a configuração de NFS-e.')
+  }
+  finally {
+    savingInvoice.value = false
+  }
 }
 
 // 👉 Certificado A1
@@ -150,6 +163,12 @@ const certDays = computed(() => daysUntil(app.currentCompany.certificateExpiry))
 
 const certMeta = computed(() => {
   const days = certDays.value
+
+  // sem validade cadastrada, daysUntil devolve 0: não é "vence em 0 dias"
+  if (!app.currentCompany.certificateExpiry)
+    return { color: 'secondary', label: 'Validade não informada' }
+  if (days < 0)
+    return { color: 'error', label: 'Vencido' }
   if (days <= 30)
     return { color: 'error', label: `Vence em ${days} dia(s)` }
   if (days <= 60)
@@ -227,7 +246,7 @@ async function sendInvite() {
     <AppPageHeader
       title="Configurações"
       :subtitle="`${app.currentCompany.tradeName} · dados cadastrais e fiscais`"
-      icon="ri-settings-3-line"
+      icon="lucide-settings"
     />
 
     <VCard>
@@ -238,25 +257,25 @@ async function sendInvite() {
         <VTab value="company">
           <VIcon
             start
-            icon="ri-building-line"
+            icon="lucide-building"
           /> Empresa
         </VTab>
         <VTab value="invoice">
           <VIcon
             start
-            icon="ri-file-text-line"
+            icon="lucide-file-text"
           /> NFS-e
         </VTab>
         <VTab value="storage">
           <VIcon
             start
-            icon="ri-hard-drive-3-line"
+            icon="lucide-hard-drive"
           /> Arquivos
         </VTab>
         <VTab value="access">
           <VIcon
             start
-            icon="ri-team-line"
+            icon="lucide-users"
           /> Perfis &amp; Acesso
         </VTab>
       </VTabs>
@@ -414,7 +433,8 @@ async function sendInvite() {
               <div class="d-flex justify-end mt-2">
                 <VBtn
                   :disabled="app.isReadOnly"
-                  prepend-icon="ri-save-line"
+                  :loading="savingCompany"
+                  prepend-icon="lucide-save"
                   @click="saveCompany"
                 >
                   Salvar
@@ -461,7 +481,8 @@ async function sendInvite() {
               <div class="d-flex justify-end mt-2 mb-6">
                 <VBtn
                   :disabled="app.isReadOnly"
-                  prepend-icon="ri-save-line"
+                  :loading="savingInvoice"
+                  prepend-icon="lucide-save"
                   @click="saveInvoiceConfig"
                 >
                   Salvar
@@ -483,7 +504,7 @@ async function sendInvite() {
                     variant="elevated"
                     size="40"
                   >
-                    <VIcon icon="ri-shield-keyhole-line" />
+                    <VIcon icon="lucide-shield-ellipsis" />
                   </VAvatar>
                   <div>
                     <div class="font-weight-medium">
@@ -492,7 +513,6 @@ async function sendInvite() {
                     <VChip
                       :color="certMeta.color"
                       size="small"
-                      label
                       class="mt-1"
                     >
                       {{ certMeta.label }}
@@ -505,9 +525,9 @@ async function sendInvite() {
                 class="mt-4"
                 label="Substituir certificado (.pfx)"
                 accept=".pfx"
-                prepend-icon="ri-key-2-line"
+                prepend-icon="lucide-key-round"
                 disabled
-                hint="Funcionalidade simulada — upload de certificado será conectado ao backend."
+                hint="O certificado digital é instalado pelo administrador do sistema."
                 persistent-hint
               />
             </VForm>
@@ -534,7 +554,7 @@ async function sendInvite() {
                   :color="storage.activeProvider === 'internal' ? 'primary' : undefined"
                 >
                   <VCardTitle class="d-flex align-center gap-2">
-                    <VIcon icon="ri-shield-check-line" />
+                    <VIcon icon="lucide-shield-check" />
                     Armazenamento interno
                   </VCardTitle>
                   <VCardText>
@@ -569,7 +589,7 @@ async function sendInvite() {
                   :color="storage.activeProvider === 'google_drive' ? 'primary' : undefined"
                 >
                   <VCardTitle class="d-flex align-center gap-2">
-                    <VIcon icon="ri-google-fill" />
+                    <VIcon icon="lucide-chrome" />
                     Google Drive
                   </VCardTitle>
                   <VCardText>
@@ -606,7 +626,7 @@ async function sendInvite() {
                     <VBtn
                       v-if="!storage.googleConnected"
                       :disabled="!canManageStorage || !storage.googleConfigured"
-                      prepend-icon="ri-link"
+                      prepend-icon="lucide-link"
                       @click="connectGoogleDrive"
                     >
                       Conectar Google Drive
@@ -729,7 +749,6 @@ async function sendInvite() {
                     v-for="(r, i) in item.roles"
                     :key="i"
                     size="small"
-                    label
                   >
                     {{ r.company }}: {{ r.label }}
                   </VChip>

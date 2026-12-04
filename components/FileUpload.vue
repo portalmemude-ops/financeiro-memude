@@ -179,7 +179,7 @@ defineExpose({ upload, hasPendingFile: () => Boolean(selectedFile()) })
       :loading="loading"
       :hint="hint"
       :persistent-hint="persistentHint"
-      prepend-icon="ri-attachment-2"
+      prepend-icon="lucide-paperclip"
       density="compact"
       show-size
       clearable
@@ -209,7 +209,7 @@ defineExpose({ upload, hasPendingFile: () => Boolean(selectedFile()) })
         size="x-small"
         variant="text"
         color="error"
-        prepend-icon="ri-delete-bin-line"
+        prepend-icon="lucide-trash-2"
         :loading="deleting"
         @click="confirmDelete = true"
       >

@@ -1,6 +1,6 @@
 # =============================================================================
 # MeMude Financeiro — imagem de produção (Nuxt 3 SSR / preset node-server do Nitro).
-# Feita para deploy em container no Dokploy (VPS Hostinger). Multi-stage:
+# Feita para deploy em container na VPS da Hostinger (Gerenciador Docker). Multi-stage:
 # build (com devDependencies) -> runtime enxuto só com o .output.
 # =============================================================================
 
@@ -42,7 +42,7 @@ COPY --from=build --chown=node:node /app/.output ./.output
 EXPOSE 3000
 USER node
 
-# Health check do container (usado pelo Docker/Dokploy). Node 22 tem fetch global.
+# Health check do container (usado pelo Docker na Hostinger). Node 22 tem fetch global.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 

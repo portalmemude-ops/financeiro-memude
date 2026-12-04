@@ -11,7 +11,7 @@ export const payableStatusMeta = meta({
   open: { label: 'Em aberto', color: 'info' },
   paid: { label: 'Pago', color: 'success' },
   overdue: { label: 'Vencido', color: 'error' },
-  cancelled: { label: 'Cancelado', color: 'secondary' },
+  cancelled: { label: 'Cancelado', color: 'default' },
 })
 
 export const receivableStatusMeta = meta({
@@ -19,7 +19,7 @@ export const receivableStatusMeta = meta({
   partial: { label: 'Parcial', color: 'warning' },
   received: { label: 'Recebido', color: 'success' },
   overdue: { label: 'Vencido', color: 'error' },
-  cancelled: { label: 'Cancelado', color: 'secondary' },
+  cancelled: { label: 'Cancelado', color: 'default' },
 })
 
 export const saleStatusMeta = meta({
@@ -32,34 +32,34 @@ export const commissionStatusMeta = meta({
   pending: { label: 'Pendente', color: 'warning' },
   partial: { label: 'Parcial', color: 'info' },
   received: { label: 'Recebida', color: 'success' },
-  cancelled: { label: 'Cancelada', color: 'secondary' },
+  cancelled: { label: 'Cancelada', color: 'default' },
 })
 
 export const installmentStatusMeta = meta({
   pending: { label: 'Pendente', color: 'warning' },
   received: { label: 'Recebida', color: 'success' },
   overdue: { label: 'Vencida', color: 'error' },
-  cancelled: { label: 'Cancelada', color: 'secondary' },
+  cancelled: { label: 'Cancelada', color: 'default' },
 })
 
 export const invoiceStatusMeta = meta({
   pending: { label: 'Pendente', color: 'warning' },
   processing: { label: 'Processando', color: 'info' },
   issued: { label: 'Emitida', color: 'success' },
-  cancelled: { label: 'Cancelada', color: 'secondary' },
+  cancelled: { label: 'Cancelada', color: 'default' },
   error: { label: 'Com erro', color: 'error' },
 })
 
 export const employeeStatusMeta = meta({
   active: { label: 'Ativo', color: 'success' },
-  inactive: { label: 'Inativo', color: 'secondary' },
+  inactive: { label: 'Inativo', color: 'default' },
   terminated: { label: 'Desligado', color: 'error' },
 })
 
 export const splitStatusMeta = meta({
   pending: { label: 'Pendente', color: 'warning' },
   paid: { label: 'Pago', color: 'success' },
-  not_applicable: { label: 'N/A', color: 'secondary' },
+  not_applicable: { label: 'N/A', color: 'default' },
 })
 
 // 👉 Rótulos simples (sem cor) -----------------------------------------------
@@ -166,7 +166,7 @@ export const funnelStageLabels: Record<string, string> = {
 }
 
 export const funnelStages: { value: string; label: string; color: string }[] = [
-  { value: 'lead', label: 'Lead', color: 'secondary' },
+  { value: 'lead', label: 'Lead', color: 'default' },
   { value: 'visit', label: 'Visita', color: 'info' },
   { value: 'proposal', label: 'Proposta', color: 'warning' },
   { value: 'contract', label: 'Contrato', color: 'primary' },

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 
 const migration = readFileSync(
   new URL(
-    '../supabase/migrations/20260728211912_receivables_cash_basis_and_fiscal_modes.sql',
+    '../supabase/migrations/20260730153004_receivables_cash_basis_and_fiscal_modes.sql',
     import.meta.url,
   ),
   'utf8',
@@ -11,7 +11,7 @@ const migration = readFileSync(
 
 const legacySettlementMigration = readFileSync(
   new URL(
-    '../supabase/migrations/20260728220427_backfill_legacy_receivable_settlements.sql',
+    '../supabase/migrations/20260730153015_backfill_legacy_receivable_settlements.sql',
     import.meta.url,
   ),
   'utf8',
@@ -19,7 +19,7 @@ const legacySettlementMigration = readFileSync(
 
 const safeCrudMigration = readFileSync(
   new URL(
-    '../supabase/migrations/20260728231840_financial_accounts_safe_crud.sql',
+    '../supabase/migrations/20260730153020_financial_accounts_safe_crud.sql',
     import.meta.url,
   ),
   'utf8',
@@ -27,7 +27,7 @@ const safeCrudMigration = readFileSync(
 
 const hardenedDeleteMigration = readFileSync(
   new URL(
-    '../supabase/migrations/20260728232004_harden_financial_account_deletion.sql',
+    '../supabase/migrations/20260730153023_harden_financial_account_deletion.sql',
     import.meta.url,
   ),
   'utf8',
@@ -35,7 +35,7 @@ const hardenedDeleteMigration = readFileSync(
 
 const editableSettledMigration = readFileSync(
   new URL(
-    '../supabase/migrations/20260729003400_editable_settled_financial_accounts.sql',
+    '../supabase/migrations/20260730153028_editable_settled_financial_accounts.sql',
     import.meta.url,
   ),
   'utf8',
@@ -43,7 +43,7 @@ const editableSettledMigration = readFileSync(
 
 const reopenSettledMigration = readFileSync(
   new URL(
-    '../supabase/migrations/20260729014818_reopen_settled_financial_accounts.sql',
+    '../supabase/migrations/20260730153040_reopen_settled_financial_accounts.sql',
     import.meta.url,
   ),
   'utf8',
@@ -51,7 +51,7 @@ const reopenSettledMigration = readFileSync(
 
 const coreSaleDeletionMigration = readFileSync(
   new URL(
-    '../supabase/migrations/20260922223630_delete_core_sale_mirror.sql',
+    '../supabase/migrations/20260922230225_delete_core_sale_mirror.sql',
     import.meta.url,
   ),
   'utf8',

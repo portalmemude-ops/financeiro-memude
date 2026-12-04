@@ -41,12 +41,10 @@ async function synchronize() {
   message.value = ''
   errorMessage.value = ''
   try {
-    const supabase = useSupabaseClient()
-    const { data, error } = await supabase.functions.invoke('core-sync', { body: {} })
-    if (error)
-      throw error
-
-    const result = data as { counts: Record<string, number> }
+    // Mesmo caminho da cópia automática (servidor): vendas, comissões e os
+    // títulos das vendas a partir de 31/10/2026, com a trava de uma cópia por vez.
+    const url: string = '/api/integrations/core/sync'
+    const result = await $fetch<{ counts: Record<string, number> }>(url, { method: 'POST' })
 
     message.value = `Sincronização concluída: ${Object.values(result.counts).reduce((total, value) => total + value, 0)} registros processados.`
     await loadStatus()
@@ -76,12 +74,12 @@ useHead({ title: 'Integração Core' })
     <AppPageHeader
       title="Integração com o MeMude Core"
       subtitle="Importação inicial, reconciliação e acompanhamento dos dados operacionais"
-      icon="ri-loop-right-line"
+      icon="lucide-refresh-ccw"
     >
       <template #actions>
         <VBtn
           color="primary"
-          prepend-icon="ri-refresh-line"
+          prepend-icon="lucide-refresh-cw"
           :loading="loading"
           @click="synchronize"
         >
@@ -129,7 +127,7 @@ useHead({ title: 'Integração Core' })
                 color="primary"
                 variant="tonal"
               >
-                <VIcon icon="ri-database-2-line" />
+                <VIcon icon="lucide-database" />
               </VAvatar>
             </template>
             <VCardTitle>{{ labels[item.resource] ?? item.resource }}</VCardTitle>

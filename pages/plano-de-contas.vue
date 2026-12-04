@@ -5,6 +5,7 @@ import type { AccountType, ChartAccount } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Plano de contas' })
 
@@ -36,6 +37,7 @@ const typeOptions = typeOrder.map(value => ({ title: accountTypeLabels[value], v
 // 👉 Dialog
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<ChartAccount>>({})
 
 // Interruptor do formulario: conta nova ja nasce dentro do resultado.
@@ -63,10 +65,20 @@ function openEdit(a: ChartAccount) {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveChartAccount(editing.value)
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveChartAccount(editing.value)
+    notify.success('Conta salva.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar a conta.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 
 // 👉 Ativar/desativar
@@ -76,9 +88,16 @@ function askToggle(a: ChartAccount) {
   target.value = a
   confirm.value = true
 }
-function doToggle() {
-  if (target.value)
-    finance.toggleActive('chartAccounts', target.value.id)
+async function doToggle() {
+  if (!target.value)
+    return
+  try {
+    await finance.toggleActive('chartAccounts', target.value.id)
+    notify.success(target.value.isActive ? 'Cadastro reativado.' : 'Cadastro desativado.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível alterar a situação.')
+  }
 }
 </script>
 
@@ -87,12 +106,12 @@ function doToggle() {
     <AppPageHeader
       title="Plano de contas"
       subtitle="Estrutura hierárquica de receitas e despesas"
-      icon="ri-node-tree"
+      icon="lucide-network"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Nova conta
@@ -113,7 +132,6 @@ function doToggle() {
               <VChip
                 :color="accountTypeMeta[group.type].color"
                 size="small"
-                label
               >
                 {{ accountTypeMeta[group.type].label }}
               </VChip>
@@ -144,7 +162,6 @@ function doToggle() {
                   <VChip
                     :color="account.isActive ? 'success' : 'secondary'"
                     size="x-small"
-                    label
                   >
                     {{ account.isActive ? 'Ativo' : 'Inativo' }}
                   </VChip>
@@ -152,7 +169,6 @@ function doToggle() {
                     v-if="account.countsInResult === false"
                     color="info"
                     size="x-small"
-                    label
                   >
                     Fora do faturamento
                     <VTooltip activator="parent">
@@ -171,7 +187,7 @@ function doToggle() {
                     @click="openEdit(account)"
                   >
                     <VIcon
-                      icon="ri-pencil-line"
+                      icon="lucide-pencil"
                       size="18"
                     />
                     <VTooltip activator="parent">
@@ -185,7 +201,7 @@ function doToggle() {
                     @click="askToggle(account)"
                   >
                     <VIcon
-                      :icon="account.isActive ? 'ri-forbid-line' : 'ri-check-line'"
+                      :icon="account.isActive ? 'lucide-ban' : 'lucide-check'"
                       size="18"
                     />
                     <VTooltip activator="parent">
@@ -281,13 +297,16 @@ function doToggle() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

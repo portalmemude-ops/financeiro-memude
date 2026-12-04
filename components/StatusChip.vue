@@ -8,14 +8,15 @@ interface Props {
 }
 const props = withDefaults(defineProps<Props>(), { size: 'small' })
 
-const meta = computed<Meta>(() => props.map[props.value] ?? { label: props.value, color: 'secondary' })
+const meta = computed<Meta>(() => props.map[props.value] ?? { label: props.value, color: 'default' })
 </script>
 
 <template>
   <VChip
     :color="meta.color"
     :size="size"
-    label
+    variant="tonal"
+    class="status-chip"
   >
     {{ meta.label }}
   </VChip>

@@ -5,6 +5,7 @@ import type { Supplier } from '@/types/finance'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Fornecedores' })
 
@@ -38,6 +39,7 @@ const headers = [
 // 👉 Dialog
 const dialog = ref(false)
 const formRef = ref()
+const saving = ref(false)
 const editing = ref<Partial<Supplier>>({})
 
 const categoryOptions = computed(() =>
@@ -50,6 +52,18 @@ function openNew() {
   editing.value = { documentType: 'cnpj', bankInfo: {}, isActive: true }
   dialog.value = true
 }
+
+// Atalho do "+" do cabeçalho: ?novo=1 abre o cadastro e some da URL.
+const route = useRoute()
+
+watch(() => route.query.novo, novo => {
+  if (!novo)
+    return
+  if (!app.isReadOnly)
+    openNew()
+  navigateTo({ query: { ...route.query, novo: undefined } }, { replace: true })
+}, { immediate: true })
+
 function openEdit(s: Supplier) {
   editing.value = structuredClone(toRaw(s))
 
@@ -60,10 +74,20 @@ function openEdit(s: Supplier) {
 }
 async function save() {
   const { valid } = await formRef.value.validate()
-  if (!valid)
+  if (!valid || saving.value)
     return
-  finance.saveSupplier(editing.value)
-  dialog.value = false
+  saving.value = true
+  try {
+    await finance.saveSupplier(editing.value)
+    notify.success('Fornecedor salvo.')
+    dialog.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível salvar o fornecedor.')
+  }
+  finally {
+    saving.value = false
+  }
 }
 
 // 👉 Ativar/desativar
@@ -73,9 +97,16 @@ function askToggle(s: Supplier) {
   target.value = s
   confirm.value = true
 }
-function doToggle() {
-  if (target.value)
-    finance.toggleActive('suppliers', target.value.id)
+async function doToggle() {
+  if (!target.value)
+    return
+  try {
+    await finance.toggleActive('suppliers', target.value.id)
+    notify.success(target.value.isActive ? 'Cadastro reativado.' : 'Cadastro desativado.')
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível alterar a situação.')
+  }
 }
 </script>
 
@@ -84,12 +115,12 @@ function doToggle() {
     <AppPageHeader
       title="Fornecedores"
       subtitle="Cadastro de fornecedores e prestadores"
-      icon="ri-store-2-line"
+      icon="lucide-store"
     >
       <template #actions>
         <VBtn
           v-if="!app.isReadOnly"
-          prepend-icon="ri-add-line"
+          prepend-icon="lucide-plus"
           @click="openNew"
         >
           Novo fornecedor
@@ -102,7 +133,8 @@ function doToggle() {
         <VTextField
           v-model="search"
           placeholder="Buscar por nome ou documento"
-          prepend-inner-icon="ri-search-line"
+          aria-label="Buscar por nome ou documento"
+          prepend-inner-icon="lucide-search"
           density="compact"
           style="max-inline-size: 320px;"
           clearable
@@ -154,7 +186,6 @@ function doToggle() {
           <div>
             <VChip
               size="x-small"
-              label
               class="me-1"
             >
               {{ item.documentType.toUpperCase() }}
@@ -171,13 +202,13 @@ function doToggle() {
           <div class="text-body-2">
             <div v-if="item.email">
               <VIcon
-                icon="ri-mail-line"
+                icon="lucide-mail"
                 size="14"
               /> {{ item.email }}
             </div>
             <div v-if="item.phone">
               <VIcon
-                icon="ri-phone-line"
+                icon="lucide-phone"
                 size="14"
               /> {{ formatPhone(item.phone) }}
             </div>
@@ -192,7 +223,6 @@ function doToggle() {
           <VChip
             :color="item.isActive ? 'success' : 'secondary'"
             size="small"
-            label
           >
             {{ item.isActive ? 'Ativo' : 'Inativo' }}
           </VChip>
@@ -205,7 +235,7 @@ function doToggle() {
               aria-label="Editar fornecedor"
               @click="openEdit(item)"
             >
-              <VIcon icon="ri-pencil-line" />
+              <VIcon icon="lucide-pencil" />
               <VTooltip activator="parent">
                 Editar
               </VTooltip>
@@ -215,7 +245,7 @@ function doToggle() {
               :aria-label="item.isActive ? 'Desativar fornecedor' : 'Ativar fornecedor'"
               @click="askToggle(item)"
             >
-              <VIcon :icon="item.isActive ? 'ri-forbid-line' : 'ri-check-line'" />
+              <VIcon :icon="item.isActive ? 'lucide-ban' : 'lucide-check'" />
               <VTooltip activator="parent">
                 {{ item.isActive ? 'Desativar' : 'Ativar' }}
               </VTooltip>
@@ -338,13 +368,16 @@ function doToggle() {
         </VCardText>
         <VCardText class="d-flex justify-end gap-3 pt-0">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Cancelar
           </VBtn>
-          <VBtn @click="save">
+          <VBtn
+            :loading="saving"
+            @click="save"
+          >
             Salvar
           </VBtn>
         </VCardText>

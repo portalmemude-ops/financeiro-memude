@@ -8,7 +8,8 @@ const app = useAppStore()
 useHead({ title: 'Portal do corretor' })
 
 // 👉 Corretor atual: pelo userId logado (só colaboradores comissionados são
-// corretores); se não houver, permite escolher um.
+// corretores). Escolher outro corretor é só para quem gere o financeiro: um
+// login de corretor sem vínculo NÃO pode cair no primeiro corretor da lista.
 const ownBroker = computed(() =>
   finance.companyEmployees.find(e => e.userId === app.currentUserId && isBrokerEmployee(e)),
 )
@@ -19,14 +20,17 @@ const commissionBrokers = computed(() =>
     .map(e => ({ title: e.fullName, value: e.id })),
 )
 
+const canViewAs = computed(() => !ownBroker.value && app.canManageFinance)
+
 const brokerId = ref<string>('')
 
-// quando não há corretor vinculado, pré-seleciona o primeiro comissionado
 watch(
-  [ownBroker, commissionBrokers],
+  [ownBroker, commissionBrokers, canViewAs],
   () => {
     if (ownBroker.value)
       brokerId.value = ownBroker.value.id
+    else if (!canViewAs.value)
+      brokerId.value = ''
     else if (!brokerId.value && commissionBrokers.value.length)
       brokerId.value = commissionBrokers.value[0].value
   },
@@ -89,10 +93,10 @@ const pendingCommission = computed(() =>
 )
 
 const kpis = computed(() => [
-  { title: 'Minhas vendas (mês)', value: String(mySalesMonth.value.length), icon: 'ri-home-4-line', color: 'primary', subtitle: `${mySales.value.length} no total` },
-  { title: 'VGV do mês', value: formatBRLCompact(myVgv.value), icon: 'ri-funds-line', color: 'info', subtitle: 'Valor geral de vendas' },
-  { title: 'Comissão acumulada', value: formatBRL(accumulatedCommission.value), icon: 'ri-hand-coin-line', color: 'success', subtitle: 'Splits do corretor' },
-  { title: 'Comissão pendente', value: formatBRL(pendingCommission.value), icon: 'ri-time-line', color: 'warning', subtitle: 'A receber' },
+  { title: 'Minhas vendas (mês)', value: String(mySalesMonth.value.length), icon: 'lucide-house', color: 'primary', subtitle: `${mySales.value.length} no total` },
+  { title: 'VGV do mês', value: formatBRLCompact(myVgv.value), icon: 'lucide-trending-up', color: 'info', subtitle: 'Valor geral de vendas' },
+  { title: 'Comissão acumulada', value: formatBRL(accumulatedCommission.value), icon: 'lucide-hand-coins', color: 'success', subtitle: 'Splits do corretor' },
+  { title: 'Comissão pendente', value: formatBRL(pendingCommission.value), icon: 'lucide-clock', color: 'warning', subtitle: 'A receber' },
 ])
 
 const salesHeaders = [
@@ -119,7 +123,7 @@ const myFunnelByStage = computed(() =>
     <AppPageHeader
       title="Portal do corretor"
       subtitle="Acompanhe suas vendas, comissões e funil"
-      icon="ri-user-star-line"
+      icon="lucide-user-round-check"
     />
 
     <!-- Exclusivo da imobiliária -->
@@ -127,14 +131,14 @@ const myFunnelByStage = computed(() =>
       v-if="app.isAgency"
       type="warning"
       variant="tonal"
-      icon="ri-lock-line"
+      icon="lucide-lock"
       text="Disponível apenas para a imobiliária."
     />
 
     <template v-else>
-      <!-- Seletor de corretor (quando o usuário logado não é corretor) -->
+      <!-- Seletor de corretor (só para a equipe financeira) -->
       <VCard
-        v-if="!ownBroker"
+        v-if="canViewAs"
         class="mb-6"
       >
         <VCardText>
@@ -142,7 +146,7 @@ const myFunnelByStage = computed(() =>
             v-model="brokerId"
             label="Visualizar como corretor"
             :items="commissionBrokers"
-            prepend-inner-icon="ri-user-line"
+            prepend-inner-icon="lucide-user"
             density="compact"
             hide-details
             style="max-inline-size: 360px;"
@@ -312,10 +316,19 @@ const myFunnelByStage = computed(() =>
       </template>
 
       <VAlert
-        v-else
+        v-else-if="canViewAs"
         type="info"
         variant="tonal"
-        text="Nenhum corretor disponível para exibição."
+        text="Nenhum corretor cadastrado."
+      />
+
+      <VAlert
+        v-else-if="app.currentUserId && !app.isHydrating"
+        type="info"
+        variant="tonal"
+        icon="lucide-user-x"
+        title="Login ainda não vinculado a um corretor"
+        text="Peça ao administrador para vincular o seu usuário ao seu cadastro de corretor. Depois disso, suas vendas e comissões aparecem aqui."
       />
     </template>
   </div>

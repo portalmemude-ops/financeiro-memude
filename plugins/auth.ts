@@ -6,21 +6,28 @@ import { useAuditStore } from '@/stores/audit'
 // Hidratação: ao ter um usuário autenticado (Supabase), carrega TODOS os dados
 // das empresas dele e popula os stores. Roda no boot e reage a login/logout.
 // ============================================================================
-export default defineNuxtPlugin(async () => {
+export default defineNuxtPlugin(async nuxtApp => {
   const user = useSupabaseUser()
   const app = useAppStore()
   const finance = useFinanceStore()
   const audit = useAuditStore()
 
   async function hydrate() {
+    // Quem ativou a verificação em duas etapas só carrega dados depois do
+    // código: até lá o banco nega a leitura e a tela de login pede o código.
+    // Depois de um await o Nuxt perde o contexto: tudo que usa composables
+    // (Supabase, rota, navegação) roda dentro de runWithContext.
+    if (await nuxtApp.runWithContext(() => pendingMfaFactor()).catch(() => null))
+      return
+
     app.setHydrationState(true)
     try {
-      const data = await loadAppData()
+      const data = await nuxtApp.runWithContext(() => loadAppData())
       if (data) {
         app.hydrate(data)
         finance.hydrate(data.finance)
-        if (data.currentUser.roles.length === 0 && useRoute().path !== '/sem-acesso')
-          await navigateTo('/sem-acesso')
+        if (data.currentUser.roles.length === 0)
+          await nuxtApp.runWithContext(() => useRoute().path !== '/sem-acesso' ? navigateTo('/sem-acesso') : undefined)
       }
       app.setHydrationState(false)
     }

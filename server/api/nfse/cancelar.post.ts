@@ -1,5 +1,5 @@
 import { getNfseConfig } from '../../utils/nfse/config'
-import { isCertificateConfigured } from '../../utils/nfse/certificate'
+import { assertCertificateForCompany, isCertificateConfigured } from '../../utils/nfse/certificate'
 import type { CancelarNfsePayload, CancelarNfseResult } from '../../utils/nfse/types'
 import { cancelarNfse } from '../../utils/nfse/ginfes/client'
 import { cancelarRequestSchema, parseBody } from '../../utils/nfse/schemas'
@@ -22,13 +22,31 @@ export default defineEventHandler(async (event): Promise<CancelarNfseResult> => 
   if (!company.cnpj)
     throw createError({ statusCode: 422, message: 'CNPJ da empresa não configurado.' })
 
+  assertCertificateForCompany(company.cnpj)
+
+  // O número cancelado é o gravado na própria nota (invoiceId), nunca o que o
+  // navegador mandou: assim só se cancela a NFS-e que pertence a esta nota.
+  const { data: invoice } = await db
+    .from('invoices')
+    .select('id, status, nfse_number')
+    .eq('id', body.invoiceId)
+    .eq('company_id', body.companyId)
+    .maybeSingle()
+
+  if (!invoice)
+    throw createError({ statusCode: 404, message: 'Nota fiscal persistida não encontrada.' })
+  if (invoice.status === 'cancelled')
+    throw createError({ statusCode: 409, message: 'A nota já está cancelada.' })
+  if (!invoice.nfse_number)
+    throw createError({ statusCode: 422, message: 'A nota ainda não possui número fiscal e não pode ser cancelada na prefeitura.' })
+
   const payload: CancelarNfsePayload = {
     prestador: {
       cnpj: company.cnpj,
       inscricaoMunicipal: company.municipal_registration ?? undefined,
       cityIbge: company.city_ibge || cfg.municipioIbge,
     },
-    numeroNfse: body.numeroNfse,
+    numeroNfse: String(invoice.nfse_number),
     codigoMunicipio: body.codigoMunicipio || company.city_ibge || cfg.municipioIbge,
     codigoCancelamento: body.codigoCancelamento,
     motivo: body.motivo,

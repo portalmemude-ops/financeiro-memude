@@ -2,10 +2,12 @@
 import { useFinanceStore } from '@/stores/finance'
 import { useAppStore } from '@/stores/app'
 import { type DateWindow, isWithin } from '@/utils/dateFilter'
-import type { Commission } from '@/types/finance'
+import type { Commission, ReceiptMethod } from '@/types/finance'
+import type { SettleConfirm } from '@/components/SettleDialog.vue'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
 useHead({ title: 'Comissões' })
 
@@ -73,13 +75,51 @@ function openDetail(c: Commission) {
   current.value = c
   dialog.value = true
 }
+
+// Receber parcela / pagar repasse passam pela janela de baixa: data, conta,
+// forma e confirmação. Nada de mover dinheiro com um clique.
+const { accountNames } = useAccountBalances()
+const settleOpen = ref(false)
+const settleLoading = ref(false)
+const settleTarget = ref<{ kind: 'receipt' | 'payment'; id: string; description: string; remaining: number; account?: string; method?: string } | null>(null)
+
 function receiveInstallment(receivableId?: string) {
-  if (receivableId)
-    finance.receiveReceivable(receivableId)
+  const r = finance.receivables.find(x => x.id === receivableId)
+  if (!r)
+    return
+  settleTarget.value = { kind: 'receipt', id: r.id, description: r.description, remaining: receivableOutstanding(r) }
+  settleOpen.value = true
 }
 function paySplit(payableId?: string) {
-  if (payableId)
-    finance.payPayable(payableId)
+  const p = finance.payables.find(x => x.id === payableId)
+  if (!p)
+    return
+  settleTarget.value = { kind: 'payment', id: p.id, description: p.description, remaining: payableOutstanding(p), account: p.account, method: p.paymentMethod }
+  settleOpen.value = true
+}
+
+async function confirmSettle(input: SettleConfirm) {
+  const target = settleTarget.value
+  if (!target)
+    return
+  settleLoading.value = true
+  try {
+    if (target.kind === 'receipt') {
+      await finance.receiveReceivable(target.id, { amount: input.amount, receivedAt: input.settledAt, method: input.method as ReceiptMethod, account: input.account, notes: input.notes })
+      notify.success('Recebimento registrado.')
+    }
+    else {
+      await finance.payPayable(target.id, { amount: input.amount, settledAt: input.settledAt, method: input.method, account: input.account })
+      notify.success('Repasse pago.')
+    }
+    settleOpen.value = false
+  }
+  catch (err) {
+    notify.error(err, 'Não foi possível registrar a baixa.')
+  }
+  finally {
+    settleLoading.value = false
+  }
 }
 </script>
 
@@ -88,7 +128,7 @@ function paySplit(payableId?: string) {
     <AppPageHeader
       title="Comissões"
       subtitle="Motor de comissões — recebimentos, parcelas e repasses"
-      icon="ri-hand-coin-line"
+      icon="lucide-hand-coins"
     />
 
     <VAlert
@@ -110,7 +150,7 @@ function paySplit(payableId?: string) {
           <KpiCard
             title="Comissões geradas"
             :value="formatBRL(totalGenerated)"
-            icon="ri-money-dollar-circle-line"
+            icon="lucide-circle-dollar-sign"
             color="primary"
           />
         </VCol>
@@ -122,7 +162,7 @@ function paySplit(payableId?: string) {
           <KpiCard
             title="Recebido"
             :value="formatBRL(totalReceived)"
-            icon="ri-checkbox-circle-line"
+            icon="lucide-circle-check"
             color="success"
           />
         </VCol>
@@ -134,7 +174,7 @@ function paySplit(payableId?: string) {
           <KpiCard
             title="A receber"
             :value="formatBRL(totalPending)"
-            icon="ri-time-line"
+            icon="lucide-clock"
             color="warning"
           />
         </VCol>
@@ -146,7 +186,7 @@ function paySplit(payableId?: string) {
           <KpiCard
             title="Repasses a pagar"
             :value="formatBRL(totalBrokerPayouts)"
-            icon="ri-share-forward-line"
+            icon="lucide-forward"
             color="info"
           />
         </VCol>
@@ -177,8 +217,7 @@ function paySplit(payableId?: string) {
           <template #item.receiptType="{ item }">
             <VChip
               size="small"
-              label
-              color="secondary"
+              color="primary"
             >
               {{ receiptTypeLabels[item.receiptType] }}
             </VChip>
@@ -224,7 +263,6 @@ function paySplit(payableId?: string) {
               <div class="font-weight-medium mb-1">
                 <VChip
                   size="small"
-                  label
                   color="primary"
                   class="me-1"
                 >
@@ -242,7 +280,6 @@ function paySplit(payableId?: string) {
               <div class="font-weight-medium mb-1">
                 <VChip
                   size="small"
-                  label
                   color="primary"
                   class="me-1"
                 >
@@ -260,7 +297,6 @@ function paySplit(payableId?: string) {
               <div class="font-weight-medium mb-1">
                 <VChip
                   size="small"
-                  label
                   color="primary"
                   class="me-1"
                 >
@@ -393,8 +429,8 @@ function paySplit(payableId?: string) {
         <VDivider />
         <VCardText class="d-flex justify-end">
           <VBtn
-            variant="tonal"
-            color="secondary"
+            variant="outlined"
+            color="default"
             @click="dialog = false"
           >
             Fechar
@@ -402,5 +438,18 @@ function paySplit(payableId?: string) {
         </VCardText>
       </VCard>
     </VDialog>
+
+    <SettleDialog
+      v-model="settleOpen"
+      :kind="settleTarget?.kind ?? 'receipt'"
+      :title="settleTarget?.kind === 'payment' ? 'Pagar repasse' : 'Receber parcela da comissão'"
+      :description="settleTarget?.description"
+      :remaining="settleTarget?.remaining ?? 0"
+      :default-account="settleTarget?.account || 'Conta MeMude'"
+      :default-method="settleTarget?.method || 'pix'"
+      :accounts="accountNames"
+      :loading="settleLoading"
+      @confirm="confirmSettle"
+    />
   </div>
 </template>

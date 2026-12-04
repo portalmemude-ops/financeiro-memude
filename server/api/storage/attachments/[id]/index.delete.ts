@@ -1,4 +1,4 @@
-import { requireCompanyRole } from '../../../../utils/security'
+import { logServerError, requireCompanyRole } from '../../../../utils/security'
 import {
   ENTITY_TABLES,
   attachmentReference,
@@ -39,18 +39,25 @@ export default defineEventHandler(async event => {
     catch (caught) {
       // Arquivo já removido à mão no Drive não deve travar a limpeza do registro.
       const message = caught instanceof Error ? caught.message : ''
-      if (!message.includes('404'))
-        throw createError({ statusCode: 502, message: `Não foi possível excluir o arquivo no Google Drive: ${message}` })
+      if (!message.includes('404')) {
+        logServerError('excluir anexo', caught)
+        throw createError({ statusCode: 502, message: 'Não foi possível excluir o arquivo no Google Drive. Tente novamente.' })
+      }
     }
   }
   else if (attachment.bucket_id && attachment.object_path) {
     const { error } = await service.storage.from(attachment.bucket_id).remove([attachment.object_path])
-    if (error)
-      throw createError({ statusCode: 500, message: `Não foi possível excluir o arquivo: ${error.message}` })
+    if (error) {
+      logServerError('excluir anexo', error)
+      throw createError({ statusCode: 500, message: 'Não foi possível excluir o arquivo. Tente novamente.' })
+    }
   }
 
   // 2) Desfaz o vínculo na conta, se ela ainda aponta para este anexo.
-  const table = ENTITY_TABLES[attachment.entity_type as keyof typeof ENTITY_TABLES]
+  const table = Object.hasOwn(ENTITY_TABLES, attachment.entity_type)
+    ? ENTITY_TABLES[attachment.entity_type as keyof typeof ENTITY_TABLES]
+    : undefined
+
   if (table) {
     await service
       .from(table)
@@ -62,8 +69,10 @@ export default defineEventHandler(async event => {
 
   // 3) Remove o registro do anexo.
   const { error: deleteError } = await service.from('attachments').delete().eq('id', attachment.id)
-  if (deleteError)
-    throw createError({ statusCode: 500, message: `Não foi possível remover o registro do anexo: ${deleteError.message}` })
+  if (deleteError) {
+    logServerError('excluir anexo', deleteError)
+    throw createError({ statusCode: 500, message: 'Não foi possível remover o registro do anexo. Tente novamente.' })
+  }
 
   await service.from('audit_log').insert({
     company_id: attachment.company_id,

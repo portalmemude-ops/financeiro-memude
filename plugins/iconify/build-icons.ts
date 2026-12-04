@@ -22,7 +22,7 @@ import { getIcons, getIconsCSS, stringToIcon } from '@iconify/utils'
 
 // Este projeto é ESM (`"type": "module"`), então `require`/`__dirname` não
 // existem no escopo. Recriamos ambos a partir de import.meta para o script
-// funcionar tanto local quanto no build do container (Docker/Dokploy).
+// funcionar tanto local quanto no build do container (Docker).
 const require = createRequire(import.meta.url)
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -94,17 +94,11 @@ const sources: BundleScriptConfig = {
     // 'json/gg.json',
 
     // Iconify JSON file (@iconify/json is a package name, /json/ is directory where files are, then filename)
-    require.resolve('@iconify-json/ri/icons.json'),
-
+    // Lucide (o mesmo conjunto do MeMude Connect), só com os ícones usados no
+    // código: o CSS cai de ~730 KB para algumas dezenas de KB.
     {
-      filename: require.resolve('@iconify-json/bxl/icons.json'),
-      icons: [
-        'facebook',
-        'twitter',
-        'github',
-        'google',
-        'linkedin',
-      ],
+      filename: require.resolve('@iconify-json/lucide/icons.json'),
+      icons: usedLucideIcons(),
     },
 
     // Custom file with only few icons
@@ -119,6 +113,34 @@ const sources: BundleScriptConfig = {
     //   ],
     // },
   ],
+}
+
+/**
+ * Varre o código-fonte atrás de classes "lucide-NOME" (pages, components,
+ * layouts, plugins, utils...). Ícone montado dinamicamente precisa aparecer
+ * escrito por extenso em algum lugar do código para entrar no pacote.
+ */
+function usedLucideIcons(): string[] {
+  const { readdirSync, readFileSync, statSync } = require('node:fs') as typeof import('node:fs')
+  const root = join(__dirname, '..', '..')
+  const names = new Set<string>()
+
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      if (statSync(full).isDirectory())
+        walk(full)
+      else if (entry.endsWith('.vue') || entry.endsWith('.ts'))
+        for (const match of readFileSync(full, 'utf8').matchAll(/lucide-([a-z0-9]+(?:-[a-z0-9]+)*)/g)) names.add(match[1])
+    }
+  }
+
+  for (const dir of ['pages', 'components', 'layouts', 'plugins/vuetify', 'utils', 'stores', 'composables'])
+    walk(join(root, dir))
+  for (const file of ['app.vue', 'error.vue'])
+    for (const match of readFileSync(join(root, file), 'utf8').matchAll(/lucide-([a-z0-9]+(?:-[a-z0-9]+)*)/g)) names.add(match[1])
+
+  return [...names].sort()
 }
 
 // File to save bundle to

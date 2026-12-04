@@ -7,10 +7,10 @@ const items = computed(() => financeStore.companyNotifications.slice(0, 6))
 const unread = computed(() => financeStore.unreadNotificationCount)
 
 const severityIcon: Record<string, string> = {
-  success: 'ri-checkbox-circle-line',
-  warning: 'ri-error-warning-line',
-  error: 'ri-close-circle-line',
-  info: 'ri-information-line',
+  success: 'lucide-circle-check',
+  warning: 'lucide-circle-alert',
+  error: 'lucide-circle-x',
+  info: 'lucide-info',
 }
 </script>
 
@@ -21,11 +21,11 @@ const severityIcon: Record<string, string> = {
       :content="unread"
       color="error"
     >
-      <VIcon icon="ri-notification-3-line" />
+      <VIcon icon="lucide-bell" />
     </VBadge>
     <VIcon
       v-else
-      icon="ri-notification-3-line"
+      icon="lucide-bell"
     />
 
     <VMenu

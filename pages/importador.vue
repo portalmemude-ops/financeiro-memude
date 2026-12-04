@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { useFinanceStore } from '@/stores/finance'
 import { useAppStore } from '@/stores/app'
+import type { ImportFieldDef, ImportRecord, ImportRow } from '@/utils/importParsing'
 
 const finance = useFinanceStore()
 const app = useAppStore()
+const notify = useNotify()
 
-useHead({ title: 'Importador inteligente' })
+useHead({ title: 'Importador' })
 
 const step = ref(1)
 
-// ---- Definição de campos por módulo ----------------------------------------
-interface FieldDef { value: string; title: string; required?: boolean; type?: 'text' | 'number' | 'date' | 'document' | 'cpf' }
-
-const moduleFields: Record<string, FieldDef[]> = {
+// ---- Campos por módulo ------------------------------------------------------
+// Vendas não entram por aqui: vêm só do MeMude Core. Importar vendas antigas
+// duplicaria as comissões que o Core já controla.
+const moduleFields: Record<string, ImportFieldDef[]> = {
   suppliers: [
     { value: 'legalName', title: 'Razão social / Nome', required: true },
     { value: 'tradeName', title: 'Nome fantasia' },
@@ -40,13 +42,6 @@ const moduleFields: Record<string, FieldDef[]> = {
     { value: 'amount', title: 'Valor', required: true, type: 'number' },
     { value: 'dueDate', title: 'Vencimento', required: true, type: 'date' },
   ],
-  sales: [
-    { value: 'developmentName', title: 'Empreendimento (nome)' },
-    { value: 'buyerName', title: 'Comprador', required: true },
-    { value: 'saleValue', title: 'Valor da venda', required: true, type: 'number' },
-    { value: 'brokerName', title: 'Corretor (nome)' },
-    { value: 'saleDate', title: 'Data da venda', required: true, type: 'date' },
-  ],
 }
 
 const moduleOptions = [
@@ -54,86 +49,33 @@ const moduleOptions = [
   { title: 'Colaboradores', value: 'employees' },
   { title: 'Contas a pagar', value: 'payables' },
   { title: 'Contas a receber', value: 'receivables' },
-  { title: 'Vendas', value: 'sales' },
 ]
 
+// Títulos importados não emitem NFS-e, a menos que o operador escolha.
+const invoiceRuleOptions = [
+  { title: 'Não emitir NFS-e', value: 'none' },
+  { title: 'Emitir NFS-e ao receber', value: 'on_receive' },
+]
+
+const receivableInvoiceRule = ref<'none' | 'on_receive'>('none')
+
 const targetModule = ref('suppliers')
-const fieldOptions = computed(() => [{ title: '— Ignorar —', value: '' }, ...moduleFields[targetModule.value]])
+const fields = computed(() => moduleFields[targetModule.value])
+const fieldOptions = computed(() => [{ title: '— Ignorar —', value: '' }, ...fields.value])
 const moduleLabel = computed(() => moduleOptions.find(m => m.value === targetModule.value)?.title ?? '')
 
-// ---- Estado do arquivo / parsing -------------------------------------------
+// ---- Arquivo ----------------------------------------------------------------
 const file = ref<File | File[] | null>(null)
 const headers = ref<string[]>([])
-const rows = ref<string[][]>([])
+const records = ref<ImportRecord[]>([])
 const parseError = ref<string | null>(null)
-
-/** Parser CSV mínimo com suporte a aspas e detecção de delimitador (; ou ,). */
-function parseCSV(text: string): { headers: string[]; rows: string[][] } {
-  const clean = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
-  const firstLine = clean.slice(0, !clean.includes('\n') ? clean.length : clean.indexOf('\n'))
-  const delim = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ','
-  const out: string[][] = []
-  let field = ''
-  let record: string[] = []
-  let inQuotes = false
-
-  const pushField = () => {
-    record.push(field)
-    field = ''
-  }
-
-  const pushRecord = () => {
-    record.push(field)
-    out.push(record)
-    record = []
-    field = ''
-  }
-
-  for (let i = 0; i < clean.length; i++) {
-    const c = clean[i]
-    if (inQuotes) {
-      if (c === '"' && clean[i + 1] === '"') {
-        field += '"'
-        i++
-      }
-      else if (c === '"') {
-        inQuotes = false
-      }
-      else {
-        field += c
-      }
-    }
-    else if (c === '"') {
-      inQuotes = true
-    }
-    else if (c === delim) {
-      pushField()
-    }
-    else if (c === '\n') {
-      pushRecord()
-    }
-    else {
-      field += c
-    }
-  }
-  if (field.length || record.length)
-    pushRecord()
-  const nonEmpty = out.filter(r => r.some(c => c.trim() !== ''))
-  const hdr = (nonEmpty.shift() ?? []).map(h => h.trim())
-
-  return { headers: hdr, rows: nonEmpty }
-}
 
 // mapeamento coluna(index) -> campo do sistema
 const mapping = ref<{ column: string; index: number; field: string }[]>([])
 
-/**
- * Auto-mapeia por similaridade do nome da coluna com os campos (o passo que
- *  a Claude API fará de forma inteligente quando conectada — ver docs).
- */
+/** Sugere o campo de cada coluna pelo nome do cabeçalho; o operador confere no passo 2. */
 function autoMap() {
   const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036F]/g, '').replace(/[^a-z0-9]/g, '')
-  const fields = moduleFields[targetModule.value]
 
   const synonyms: Record<string, string[]> = {
     legalName: ['razaosocial', 'nome', 'razao', 'fornecedor', 'name'],
@@ -147,19 +89,19 @@ function autoMap() {
     baseSalary: ['salario', 'salariobase', 'valor'],
     description: ['descricao', 'historico', 'descr'],
     amount: ['valor', 'total', 'montante'],
-    saleValue: ['valor', 'vgv', 'valordavenda'],
     dueDate: ['vencimento', 'datavencimento', 'data'],
-    saleDate: ['data', 'datavenda'],
     clientName: ['cliente', 'tomador'],
     supplierName: ['fornecedor'],
-    developmentName: ['empreendimento', 'imovel'],
-    brokerName: ['corretor'],
-    buyerName: ['comprador', 'cliente'],
   }
+
+  // cada campo só recebe uma coluna (evita "Nome" e "Nome fantasia" no mesmo campo)
+  const used = new Set<string>()
 
   mapping.value = headers.value.map((h, index) => {
     const nh = norm(h)
-    const match = fields.find(f => norm(f.title) === nh || (synonyms[f.value] ?? []).some(s => nh.includes(s)))
+    const match = fields.value.find(f => !used.has(f.value) && (norm(f.title) === nh || (synonyms[f.value] ?? []).some(s => nh.includes(s))))
+    if (match)
+      used.add(match.value)
 
     return { column: h, index, field: match?.value ?? '' }
   })
@@ -168,7 +110,7 @@ function autoMap() {
 function onFileChange() {
   parseError.value = null
   headers.value = []
-  rows.value = []
+  records.value = []
 
   const f = Array.isArray(file.value) ? file.value[0] : file.value
   if (!f)
@@ -176,84 +118,55 @@ function onFileChange() {
   const reader = new FileReader()
 
   reader.onload = () => {
-    try {
-      const parsed = parseCSV(String(reader.result ?? ''))
-      if (!parsed.headers.length)
-        throw new Error('Arquivo vazio ou sem cabeçalho.')
-      headers.value = parsed.headers
-      rows.value = parsed.rows
+    const parsed = parseCSV(String(reader.result ?? ''))
+    if (!parsed.headers.length) {
+      parseError.value = 'Arquivo vazio ou sem cabeçalho.'
+
+      return
     }
-    catch (e) {
-      parseError.value = (e as Error).message
-    }
+    headers.value = parsed.headers
+    records.value = parsed.records
   }
   reader.onerror = () => {
-    parseError.value = 'Falha ao ler o arquivo.'
+    parseError.value = 'Não foi possível ler o arquivo.'
   }
   reader.readAsText(f, 'utf-8')
 }
 
-watch(step, () => {
-  if (step.value === 2)
+// refaz a sugestão só quando o arquivo ou o destino mudam, para não perder
+// o que o operador já ajustou ao voltar do passo 3
+let mappedFor = ''
+
+watch([step, targetModule], () => {
+  const key = `${targetModule.value}|${headers.value.join('|')}`
+  if (step.value === 2 && key !== mappedFor) {
     autoMap()
-})
-watch(targetModule, () => {
-  if (step.value === 2)
-    autoMap()
+    mappedFor = key
+  }
 })
 
-// ---- Validação --------------------------------------------------------------
-interface RowResult { data: Record<string, string>; errors: string[] }
-
-const validated = computed<RowResult[]>(() => {
-  const fields = moduleFields[targetModule.value]
-  const active = mapping.value.filter(m => m.field)
-
-  return rows.value.map(r => {
-    const data: Record<string, string> = {}
-
-    active.forEach(mp => {
-      data[mp.field] = (r[mp.index] ?? '').trim()
-    })
-
-    const errors: string[] = []
-
-    fields.forEach(f => {
-      const v = data[f.value] ?? ''
-      if (f.required && !v) {
-        errors.push(`${f.title} obrigatório`)
-
-        return
-      }
-      if (!v)
-        return
-      if (f.type === 'document' && documentRule(v) !== true)
-        errors.push(`${f.title} inválido`)
-      if (f.type === 'cpf' && !isValidCPF(v))
-        errors.push(`${f.title} inválido`)
-      if (f.type === 'number' && Number.isNaN(Number(v.replace(/\./g, '').replace(',', '.'))))
-        errors.push(`${f.title} não numérico`)
-      if (f.type === 'date' && Number.isNaN(new Date(v).getTime()))
-        errors.push(`${f.title} data inválida`)
-    })
-
-    return { data, errors }
-  })
-})
-
+// ---- Conferência -------------------------------------------------------------
+const validated = computed<ImportRow[]>(() => buildImportRows(records.value, mapping.value, fields.value))
 const validRows = computed(() => validated.value.filter(r => !r.errors.length))
 const errorRows = computed(() => validated.value.filter(r => r.errors.length))
+const previewFields = computed(() => fields.value.filter(f => mapping.value.some(m => m.field === f.value)))
 
-const parseNumber = (v: string) => Number(String(v).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0
+/** Valor como será gravado (R$ e dd/mm/aaaa), para conferir antes de importar. */
+function previewValue(f: ImportFieldDef, raw: string) {
+  if (!raw)
+    return '—'
+  if (f.type === 'number')
+    return formatBRL(parseImportNumber(raw))
+  if (f.type === 'date')
+    return formatDate(parseImportDate(raw))
 
-const parseDateISO = (v: string) => {
-  const d = new Date(v)
-
-  return Number.isNaN(d.getTime()) ? todayISO() : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return raw
 }
 
 // ---- Importação -------------------------------------------------------------
+const importing = ref(false)
 const imported = ref(0)
+const failures = ref<{ line: number; message: string }[]>([])
 
 function resolveByName(list: { id: string; name?: string; fullName?: string; legalName?: string; tradeName?: string }[], name?: string) {
   if (!name)
@@ -265,37 +178,71 @@ function resolveByName(list: { id: string; name?: string; fullName?: string; leg
 
 type RowData = Record<string, string>
 
-const importers: Record<string, (d: RowData) => void> = {
-  suppliers: d => finance.saveSupplier({ legalName: d.legalName, tradeName: d.tradeName, documentNumber: (d.documentNumber ?? '').replace(/\D/g, ''), documentType: (d.documentNumber ?? '').replace(/\D/g, '').length === 11 ? 'cpf' : 'cnpj', email: d.email, phone: d.phone, bankInfo: d.pix ? { pix: d.pix } : {} }),
-  employees: d => finance.saveEmployee({ fullName: d.fullName, cpf: (d.cpf ?? '').replace(/\D/g, ''), email: d.email, phone: d.phone, baseSalary: d.baseSalary ? parseNumber(d.baseSalary) : undefined, employmentType: 'clt' }),
-  payables: d => finance.savePayable({ description: d.description, amount: parseNumber(d.amount), dueDate: parseDateISO(d.dueDate), supplierId: resolveByName(finance.companySuppliers, d.supplierName), recurrence: 'once' }),
-  receivables: d => finance.saveReceivable({ description: d.description, clientName: d.clientName, amount: parseNumber(d.amount), dueDate: parseDateISO(d.dueDate), invoiceRule: 'on_receive', recurrence: 'once' }),
-  sales: d => finance.saveSale({ buyerName: d.buyerName, saleValue: parseNumber(d.saleValue), saleDate: parseDateISO(d.saleDate), developmentId: resolveByName(finance.companyDevelopments, d.developmentName) ?? '', brokerId: resolveByName(finance.companyEmployees, d.brokerName) ?? '' }, false),
+const num = (v?: string) => parseImportNumber(v) ?? undefined
+const date = (v?: string) => parseImportDate(v) ?? undefined
+const digits = (v?: string) => (v ?? '').replace(/\D/g, '')
+
+const importers: Record<string, (d: RowData) => Promise<unknown>> = {
+  suppliers: d => finance.saveSupplier({ legalName: d.legalName, tradeName: d.tradeName, documentNumber: digits(d.documentNumber), documentType: digits(d.documentNumber).length === 11 ? 'cpf' : 'cnpj', email: d.email, phone: d.phone, bankInfo: d.pix ? { pix: d.pix } : {} }),
+  employees: d => finance.saveEmployee({ fullName: d.fullName, cpf: digits(d.cpf), email: d.email, phone: d.phone, baseSalary: num(d.baseSalary), employmentType: 'clt' }),
+  payables: d => finance.savePayable({ description: d.description, amount: num(d.amount), dueDate: date(d.dueDate), supplierId: resolveByName(finance.companySuppliers, d.supplierName), recurrence: 'once' }),
+  receivables: d => finance.saveReceivable({ description: d.description, clientName: d.clientName, amount: num(d.amount), dueDate: date(d.dueDate), invoiceRule: receivableInvoiceRule.value, recurrence: 'once' }),
 }
 
-function doImport() {
+/** Grava uma linha por vez e guarda o erro de cada linha que falhar. */
+async function doImport() {
   const run = importers[targetModule.value]
-  let count = 0
-  if (run) {
-    for (const { data } of validRows.value) {
-      run(data)
-      count++
+  if (!run || importing.value)
+    return
+  importing.value = true
+  imported.value = 0
+  failures.value = errorRows.value.map(r => ({ line: r.line, message: r.errors.join(' · ') }))
+  try {
+    for (const row of validRows.value) {
+      try {
+        // o store devolve undefined quando o perfil não pode gravar
+        if (!await run(row.data))
+          throw new Error('Seu perfil não pode gravar dados.')
+        imported.value++
+      }
+      catch (err) {
+        failures.value.push({ line: row.line, message: errorMessage(err) })
+      }
     }
   }
-  imported.value = count
+  finally {
+    importing.value = false
+  }
+  failures.value.sort((a, b) => a.line - b.line)
+  step.value = 4
+  if (failures.value.length)
+    notify.error(`${imported.value} importado(s), ${failures.value.length} com erro.`)
+  else
+    notify.success(`${imported.value} registro(s) importado(s).`)
+}
+
+function restart() {
+  file.value = null
+  headers.value = []
+  records.value = []
+  mapping.value = []
+  imported.value = 0
+  failures.value = []
+  mappedFor = ''
+  step.value = 1
 }
 
 const items = [
-  { title: 'Upload', value: 1 },
-  { title: 'Mapeamento', value: 2 },
-  { title: 'Validação', value: 3 },
+  { title: 'Arquivo', value: 1 },
+  { title: 'Colunas', value: 2 },
+  { title: 'Conferência', value: 3 },
   { title: 'Resultado', value: 4 },
 ]
 
 function next() {
   if (step.value === 3)
     doImport()
-  if (step.value < 4)
+  else if (step.value < 4)
     step.value++
 }
 function prev() {
@@ -304,7 +251,7 @@ function prev() {
 }
 
 const canAdvance = computed(() => {
-  if (app.isReadOnly)
+  if (!app.canManageFinance || importing.value)
     return false
   if (step.value === 1)
     return headers.value.length > 0
@@ -318,19 +265,18 @@ const canAdvance = computed(() => {
 <template>
   <div>
     <AppPageHeader
-      title="Importador inteligente"
-      subtitle="Migração assistida de dados de outros sistemas (CSV)"
-      icon="ri-magic-line"
+      title="Importador"
+      subtitle="Traga cadastros e contas de outro sistema por planilha CSV"
+      icon="lucide-wand-sparkles"
     />
 
     <VAlert
       type="info"
       variant="tonal"
       class="mb-6"
-      icon="ri-robot-2-line"
     >
-      Parsing, validação e importação reais para o app (em memória). O auto-mapeamento é heurístico;
-      ao conectar a Claude API ele passa a sugerir o mapeamento de forma inteligente (ver docs/MELHORIAS).
+      Salve a planilha como CSV, escolha o destino e confira as colunas e os valores antes de importar.
+      As vendas não entram por aqui: elas vêm do MeMude Core.
     </VAlert>
 
     <VCard>
@@ -344,7 +290,7 @@ const canAdvance = computed(() => {
         <template #item.1>
           <VCardText>
             <h6 class="text-h6 mb-4">
-              1. Selecione o arquivo CSV e o módulo de destino
+              1. Selecione o arquivo CSV e o destino
             </h6>
             <VRow>
               <VCol
@@ -355,7 +301,7 @@ const canAdvance = computed(() => {
                   v-model="file"
                   label="Arquivo .csv"
                   accept=".csv,text/csv"
-                  prepend-icon="ri-file-excel-2-line"
+                  prepend-icon="lucide-file-spreadsheet"
                   show-size
                   clearable
                   @update:model-value="onFileChange"
@@ -367,8 +313,20 @@ const canAdvance = computed(() => {
               >
                 <VSelect
                   v-model="targetModule"
-                  label="Módulo de destino"
+                  label="Destino"
                   :items="moduleOptions"
+                />
+              </VCol>
+              <VCol
+                v-if="targetModule === 'receivables'"
+                cols="12"
+                md="5"
+                offset-md="7"
+              >
+                <VSelect
+                  v-model="receivableInvoiceRule"
+                  label="Nota fiscal dos títulos"
+                  :items="invoiceRuleOptions"
                 />
               </VCol>
             </VRow>
@@ -384,7 +342,7 @@ const canAdvance = computed(() => {
               type="success"
               variant="tonal"
               density="compact"
-              :text="`${headers.length} coluna(s) e ${rows.length} registro(s) detectado(s).`"
+              :text="`${headers.length} coluna(s) e ${records.length} registro(s) encontrado(s).`"
             />
           </VCardText>
         </template>
@@ -393,14 +351,14 @@ const canAdvance = computed(() => {
         <template #item.2>
           <VCardText>
             <h6 class="text-h6 mb-4">
-              2. Mapeamento de colunas — {{ moduleLabel }}
+              2. Colunas da planilha — {{ moduleLabel }}
             </h6>
             <VTable density="comfortable">
               <thead>
                 <tr>
                   <th>Coluna do arquivo</th>
                   <th style="inline-size: 48px;" />
-                  <th>Campo do sistema</th>
+                  <th>Campo no MeMude</th>
                 </tr>
               </thead>
               <tbody>
@@ -412,12 +370,13 @@ const canAdvance = computed(() => {
                     {{ row.column }}
                   </td>
                   <td class="text-center text-disabled">
-                    <VIcon icon="ri-arrow-right-line" />
+                    <VIcon icon="lucide-arrow-right" />
                   </td>
                   <td>
                     <VSelect
                       v-model="row.field"
                       :items="fieldOptions"
+                      :aria-label="`Campo para a coluna ${row.column}`"
                       density="compact"
                       hide-details
                     />
@@ -432,7 +391,7 @@ const canAdvance = computed(() => {
         <template #item.3>
           <VCardText>
             <h6 class="text-h6 mb-4">
-              3. Validação dos registros
+              3. Confira antes de importar
             </h6>
             <VRow class="mb-2">
               <VCol
@@ -442,7 +401,7 @@ const canAdvance = computed(() => {
                 <VAlert
                   type="success"
                   variant="tonal"
-                  :text="`${validRows.length} registro(s) válido(s) prontos para importar.`"
+                  :text="`${validRows.length} registro(s) pronto(s) para importar.`"
                 />
               </VCol>
               <VCol
@@ -452,29 +411,69 @@ const canAdvance = computed(() => {
                 <VAlert
                   :type="errorRows.length ? 'error' : 'info'"
                   variant="tonal"
-                  :text="`${errorRows.length} registro(s) com erro serão ignorados.`"
+                  :text="errorRows.length ? `${errorRows.length} registro(s) com erro não serão importados.` : 'Nenhum registro com erro.'"
                 />
               </VCol>
             </VRow>
-            <VTable
-              v-if="errorRows.length"
-              density="compact"
-            >
-              <thead>
-                <tr><th>#</th><th>Erros</th></tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(r, i) in errorRows.slice(0, 20)"
-                  :key="i"
-                >
-                  <td>{{ i + 1 }}</td>
-                  <td class="text-error">
-                    {{ r.errors.join(' · ') }}
-                  </td>
-                </tr>
-              </tbody>
-            </VTable>
+
+            <template v-if="validRows.length">
+              <div class="text-subtitle-2 mb-2">
+                Prévia dos valores como serão gravados{{ validRows.length > 20 ? ' (primeiros 20)' : '' }}
+              </div>
+              <VTable
+                density="compact"
+                class="mb-6"
+              >
+                <thead>
+                  <tr>
+                    <th>Linha</th>
+                    <th
+                      v-for="f in previewFields"
+                      :key="f.value"
+                    >
+                      {{ f.title }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="r in validRows.slice(0, 20)"
+                    :key="r.line"
+                  >
+                    <td>{{ r.line }}</td>
+                    <td
+                      v-for="f in previewFields"
+                      :key="f.value"
+                      :class="{ 'text-no-wrap': f.type === 'number' || f.type === 'date' }"
+                    >
+                      {{ previewValue(f, r.data[f.value]) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+            </template>
+
+            <template v-if="errorRows.length">
+              <div class="text-subtitle-2 mb-2">
+                Registros com erro{{ errorRows.length > 50 ? ' (primeiros 50)' : '' }}
+              </div>
+              <VTable density="compact">
+                <thead>
+                  <tr><th>Linha</th><th>Erros</th></tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="r in errorRows.slice(0, 50)"
+                    :key="r.line"
+                  >
+                    <td>{{ r.line }}</td>
+                    <td class="text-error">
+                      {{ r.errors.join(' · ') }}
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+            </template>
           </VCardText>
         </template>
 
@@ -484,14 +483,33 @@ const canAdvance = computed(() => {
         <template #item.4>
           <VCardText>
             <h6 class="text-h6 mb-4">
-              4. Importação concluída
+              4. Resultado
             </h6>
             <VAlert
-              type="success"
+              :type="failures.length ? (imported ? 'warning' : 'error') : 'success'"
               variant="tonal"
-              icon="ri-checkbox-circle-line"
-              :text="`${imported} registro(s) importado(s) para ${moduleLabel}. ${errorRows.length} ignorado(s) por erro.`"
+              class="mb-4"
+              :text="`${moduleLabel}: ${imported} importado(s), ${failures.length} com erro.`"
             />
+            <VTable
+              v-if="failures.length"
+              density="compact"
+            >
+              <thead>
+                <tr><th>Linha</th><th>Motivo</th></tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="f in failures"
+                  :key="f.line"
+                >
+                  <td>{{ f.line }}</td>
+                  <td class="text-error">
+                    {{ f.message }}
+                  </td>
+                </tr>
+              </tbody>
+            </VTable>
           </VCardText>
         </template>
       </VStepper>
@@ -500,27 +518,28 @@ const canAdvance = computed(() => {
 
       <VCardText class="import-actions d-flex justify-space-between gap-2">
         <VBtn
-          variant="tonal"
-          color="secondary"
-          :disabled="step === 1"
-          prepend-icon="ri-arrow-left-line"
+          variant="outlined"
+          color="default"
+          :disabled="step === 1 || step === 4 || importing"
+          prepend-icon="lucide-arrow-left"
           @click="prev"
         >
           Voltar
         </VBtn>
         <VBtn
           v-if="step < 4"
-          append-icon="ri-arrow-right-line"
+          append-icon="lucide-arrow-right"
           :disabled="!canAdvance"
+          :loading="importing"
           @click="next"
         >
-          {{ step === 3 ? 'Importar' : 'Avançar' }}
+          {{ step === 3 ? `Importar ${validRows.length} registro(s)` : 'Avançar' }}
         </VBtn>
         <VBtn
           v-else
           color="success"
-          prepend-icon="ri-restart-line"
-          @click="step = 1"
+          prepend-icon="lucide-rotate-ccw"
+          @click="restart"
         >
           Nova importação
         </VBtn>
