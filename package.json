@@ -18,7 +18,7 @@
     "build:icons": "tsx plugins/iconify/build-icons.ts",
     "postinstall": "nuxt prepare && npm run build:icons",
     "generate": "nuxt generate",
-    "test": "tsx tests/validators.test.ts && tsx tests/dateFilter.test.ts && tsx tests/financeLedger.test.ts && tsx tests/migrations.test.ts && tsx tests/coreSaleMapping.test.ts && tsx tests/coreSyncSchedule.test.ts && tsx tests/serverSecurity.test.ts && tsx tests/securityMigration.test.ts && tsx tests/money.test.ts && tsx tests/importParsing.test.ts"
+    "test": "tsx tests/validators.test.ts && tsx tests/dateFilter.test.ts && tsx tests/financeLedger.test.ts && tsx tests/migrations.test.ts && tsx tests/coreSaleMapping.test.ts && tsx tests/coreSyncSchedule.test.ts && tsx tests/serverSecurity.test.ts && tsx tests/securityMigration.test.ts && tsx tests/money.test.ts && tsx tests/importParsing.test.ts && tsx tests/dbFlows.test.ts"
   },
   "dependencies": {
     "@nuxtjs/supabase": "2.0.9",
@@ -37,6 +37,7 @@
   "devDependencies": {
     "@antfu/eslint-config-vue": "^0.43.1",
     "@antfu/utils": "^0.7.10",
+    "@electric-sql/pglite": "0.3.14",
     "@iconify-json/lucide": "1.2.73",
     "@iconify/tools": "^4.2.0",
     "@iconify/utils": "^2.3.0",

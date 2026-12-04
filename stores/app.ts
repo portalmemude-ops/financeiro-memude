@@ -60,6 +60,11 @@ export const useAppStore = defineStore('app', {
     canManageFinance(): boolean {
       return !this.isReadOnly && !this.isBroker
     },
+
+    /** Exclusão definitiva e gestão de acessos: só super_admin e admin (igual ao banco). */
+    canAdmin(): boolean {
+      return this.currentRole === 'super_admin' || this.currentRole === 'admin'
+    },
     isRealEstate(): boolean {
       return this.currentCompany.type === 'real_estate'
     },

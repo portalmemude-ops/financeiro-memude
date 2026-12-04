@@ -58,7 +58,7 @@ function showMessage(text: string, color: 'success' | 'error' = 'success') {
 const accountItems = computed<string[]>(() => accountNames.value)
 
 // Exclusão apaga lançamentos de caixa: restrita a administradores (o RPC também exige).
-const canDeleteTransfer = computed(() => ['super_admin', 'admin'].includes(app.currentRole))
+const canDeleteTransfer = computed(() => app.canAdmin)
 
 function openNew(next: Mode) {
   mode.value = next

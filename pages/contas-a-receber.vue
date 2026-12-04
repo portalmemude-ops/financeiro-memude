@@ -618,7 +618,7 @@ async function doReverse() {
               </VTooltip>
             </IconBtn>
             <IconBtn
-              v-if="app.canManageFinance"
+              v-if="app.canAdmin"
               color="error"
               aria-label="Excluir conta permanentemente"
               @click="askDelete(item)"
