@@ -136,13 +136,14 @@ async function referenceRows(client: ReturnType<typeof createClient>, table: str
 
 // ---------------------------------------------------------------------------
 // Financeiro automático das vendas do Core
-// Para vendas novas (e vendas com data a partir de AUTO_FINANCE_FROM) cria:
+// Para vendas com data a partir de AUTO_FINANCE_FROM cria:
 //  - parcela da comissão (valor LÍQUIDO + data prevista de pagamento)
 //  - título em Contas a Receber ligado à venda, pelo valor LÍQUIDO (é o que entra no caixa)
 //  - divisão corretor / MeMude (% sobre a comissão líquida)
 //  - conta a pagar da comissão do corretor
 // Em execuções seguintes, só atualiza valores e datas enquanto os títulos estiverem em aberto
 // (Contas a Receber: em aberto, vencido ou recebido parcialmente, desde que o recebido seja menor que o novo valor).
+// A cópia automática do servidor (server/utils/core-sale-finance.ts) faz o mesmo; esta função fica como alternativa.
 // ---------------------------------------------------------------------------
 const AUTO_FINANCE_FROM = '2026-10-31'
 const isAutoFinanceEligible = (saleDate: unknown) =>
