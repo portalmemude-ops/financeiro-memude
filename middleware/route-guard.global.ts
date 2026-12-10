@@ -8,7 +8,7 @@ import { useAppStore } from '@/stores/app'
 // nas rotas do servidor; isto evita telas que o perfil não deveria ver.
 // ============================================================================
 
-const openPaths = new Set(['/login', '/register', '/aceitar-convite', '/sem-acesso', '/minha-conta', '/notificacoes'])
+const openPaths = new Set(['/login', '/register', '/aceitar-convite', '/esqueci-senha', '/redefinir-senha', '/sem-acesso', '/minha-conta', '/notificacoes'])
 
 export default defineNuxtRouteMiddleware(to => {
   if (openPaths.has(to.path))
