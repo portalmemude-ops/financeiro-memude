@@ -9,6 +9,9 @@ const loading = ref(false)
 const error = ref('')
 const sent = ref(false)
 
+// O link padrão do Supabase (fluxo PKCE) só abre no navegador que pediu.
+const sameBrowser = ref(false)
+
 function friendlyError(caught: { message?: string; status?: number }) {
   if (caught.status === 429 || /rate limit|security purposes/i.test(caught.message ?? ''))
     return 'Muitos pedidos seguidos. Aguarde alguns minutos e tente de novo.'
@@ -28,14 +31,22 @@ async function onSubmit() {
 
   loading.value = true
   try {
-    // O link volta para este domínio, que o Supabase aceita por ser o Site URL.
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(address, {
-      redirectTo: `${window.location.origin}/redefinir-senha`,
+    // O servidor envia o e-mail da MeMude; sem a chave do Resend ele devolve
+    // fallback e o link sai pelo e-mail padrão do Supabase.
+    const result = await $fetch<{ sent?: boolean; fallback?: boolean }>('/api/auth/recuperar-senha', {
+      method: 'POST',
+      body: { email: address },
     })
 
-    // O Supabase responde igual exista ou não a conta, então não revela quem tem acesso.
-    if (resetError)
-      throw resetError
+    if (result.fallback) {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(address, {
+        redirectTo: `${window.location.origin}/redefinir-senha`,
+      })
+
+      if (resetError)
+        throw resetError
+    }
+    sameBrowser.value = Boolean(result.fallback)
     sent.value = true
   }
   catch (caught) {
@@ -93,7 +104,10 @@ async function onSubmit() {
         class="my-6"
       >
         Se <strong>{{ email.trim().toLowerCase() }}</strong> tiver acesso ao Financeiro, o link chega em alguns minutos.
-        Abra o link <strong>neste mesmo navegador</strong> e confira também a caixa de spam.
+        <template v-if="sameBrowser">
+          Abra o link <strong>neste mesmo navegador</strong>.
+        </template>
+        Confira também a caixa de spam.
       </VAlert>
       <VBtn
         block

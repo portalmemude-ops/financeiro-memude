@@ -18,7 +18,7 @@
     "build:icons": "tsx plugins/iconify/build-icons.ts",
     "postinstall": "nuxt prepare && npm run build:icons",
     "generate": "nuxt generate",
-    "test": "tsx tests/validators.test.ts && tsx tests/dateFilter.test.ts && tsx tests/financeLedger.test.ts && tsx tests/migrations.test.ts && tsx tests/coreSaleMapping.test.ts && tsx tests/coreSyncSchedule.test.ts && tsx tests/serverSecurity.test.ts && tsx tests/securityMigration.test.ts && tsx tests/money.test.ts && tsx tests/importParsing.test.ts && tsx tests/dbFlows.test.ts && tsx tests/coreSaleFinance.test.ts"
+    "test": "tsx tests/validators.test.ts && tsx tests/dateFilter.test.ts && tsx tests/financeLedger.test.ts && tsx tests/migrations.test.ts && tsx tests/coreSaleMapping.test.ts && tsx tests/coreSyncSchedule.test.ts && tsx tests/serverSecurity.test.ts && tsx tests/securityMigration.test.ts && tsx tests/money.test.ts && tsx tests/importParsing.test.ts && tsx tests/dbFlows.test.ts && tsx tests/coreSaleFinance.test.ts && tsx tests/recoveryEmail.test.ts"
   },
   "dependencies": {
     "@nuxtjs/supabase": "2.0.9",

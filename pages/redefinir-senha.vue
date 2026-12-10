@@ -2,9 +2,11 @@
 definePageMeta({ layout: 'blank' })
 useHead({ title: 'Criar nova senha' })
 
-// Destino do link de "Esqueci a senha". O cliente do Supabase troca o código
-// do link por uma sessão antes da tela montar; sem sessão, o link expirou ou
-// foi aberto em outro navegador (o fluxo PKCE exige o mesmo navegador).
+// Destino do link de "Esqueci a senha". Dois formatos:
+// - e-mail da MeMude: ?token_hash=...&type=recovery, trocado aqui por uma
+//   sessão (funciona em qualquer navegador);
+// - e-mail padrão do Supabase: ?code=..., trocado pelo próprio cliente antes
+//   da tela montar (só no navegador que fez o pedido).
 
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
@@ -12,6 +14,7 @@ const route = useRoute()
 const router = useRouter()
 
 const ready = ref(false)
+const accountEmail = ref('')
 const linkError = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -20,9 +23,23 @@ const loading = ref(false)
 const error = ref('')
 const done = ref(false)
 
-onMounted(() => {
-  if (route.query.error || route.query.error_code)
+onMounted(async () => {
+  const tokenHash = typeof route.query.token_hash === 'string' ? route.query.token_hash : ''
+
+  if (route.query.error || route.query.error_code) {
     linkError.value = 'Este link expirou ou já foi usado.'
+  }
+  else if (tokenHash && route.query.type === 'recovery') {
+    const { data, error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+    if (verifyError)
+      linkError.value = 'Este link expirou ou já foi usado.'
+    else
+      accountEmail.value = data.user?.email ?? ''
+  }
+  else if (user.value) {
+    accountEmail.value = String(user.value.email ?? '')
+  }
+
   if (Object.keys(route.query).length)
     router.replace({ query: {} })
   ready.value = true
@@ -95,14 +112,14 @@ async function enterApp() {
       </VBtn>
     </template>
 
-    <template v-else-if="!user">
+    <template v-else-if="!accountEmail">
       <VAlert
         type="warning"
         variant="tonal"
         class="my-6"
       >
         {{ linkError || 'Não foi possível validar o link.' }}
-        Peça um link novo e abra-o no mesmo navegador em que fez o pedido.
+        Peça um link novo na tela de login.
       </VAlert>
       <VBtn
         block
@@ -116,7 +133,7 @@ async function enterApp() {
 
     <template v-else>
       <p class="auth-card__subtitle">
-        Escolha uma senha nova para <strong>{{ user.email }}</strong>.
+        Escolha uma senha nova para <strong>{{ accountEmail }}</strong>.
       </p>
       <VForm @submit.prevent="onSubmit">
         <VAlert

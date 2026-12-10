@@ -43,6 +43,12 @@ export default defineNuxtConfig({
     // Endereço público fixo (convites, OAuth do Google, checagem de origem).
     // Nunca derivado do Host da requisição. Sobrescreva com NUXT_APP_URL.
     appUrl: process.env.NUXT_APP_URL || 'https://financas.memudecore.com.br',
+
+    // E-mails próprios (ex.: "Esqueci a senha") pelo Resend. Sem a chave, o
+    // sistema usa o envio padrão do Supabase. Em produção (imagem pronta),
+    // configure NUXT_RESEND_API_KEY e NUXT_EMAIL_FROM no container.
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    emailFrom: process.env.EMAIL_FROM || 'MeMude Financeiro <nao-responda@memude.com.br>',
     public: {
       coreAppUrl: process.env.NUXT_PUBLIC_CORE_APP_URL || 'https://core.memudecore.com.br',
     },

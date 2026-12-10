@@ -39,6 +39,10 @@ No projeto `financas-memude` da Hostinger (nunca em arquivo versionado):
 - `NUXT_SUPABASE_SECRET_KEY` (chave secreta; convites, anexos e integração)
 - `NUXT_APP_URL=https://financas.memudecore.com.br` (links de convite, retorno
   do Google e checagem de origem)
+- `NUXT_RESEND_API_KEY` (chave do Resend só de envio, domínio memude.com.br) e,
+  se quiser outro remetente, `NUXT_EMAIL_FROM` (padrão:
+  `MeMude Financeiro <nao-responda@memude.com.br>`). Sem a chave, o "Esqueci a
+  senha" usa o e-mail padrão do Supabase, em inglês.
 - Integração com o Core e NFS-e: ver `.env.example`.
 
 ## Mudanças de banco (migrations)
