@@ -26,8 +26,10 @@ export default defineNuxtPlugin(async nuxtApp => {
       if (data) {
         app.hydrate(data)
         finance.hydrate(data.finance)
+
+        // Nas telas de definir senha, a pessoa termina a senha antes de ir para "sem acesso".
         if (data.currentUser.roles.length === 0)
-          await nuxtApp.runWithContext(() => useRoute().path !== '/sem-acesso' ? navigateTo('/sem-acesso') : undefined)
+          await nuxtApp.runWithContext(() => ['/sem-acesso', '/aceitar-convite', '/redefinir-senha'].includes(useRoute().path) ? undefined : navigateTo('/sem-acesso'))
       }
       app.setHydrationState(false)
     }
