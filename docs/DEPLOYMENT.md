@@ -45,6 +45,11 @@ No projeto `financas-memude` da Hostinger (nunca em arquivo versionado):
   senha" usa o e-mail padrão do Supabase, em inglês.
 - Integração com o Core e NFS-e: ver `.env.example`.
 
+O quadro **Ambiente** da Hostinger só preenche as variáveis do YAML: o container
+recebe apenas o que estiver listado em `environment:` no `docker-compose.yml`.
+Toda variável nova precisa entrar nos dois lugares (no quadro, o valor; no YAML,
+a linha `NOME: "${NOME:-}"`), senão o app não a enxerga.
+
 ## Mudanças de banco (migrations)
 
 As migrations em `supabase/migrations/` só são aplicadas na produção **depois
