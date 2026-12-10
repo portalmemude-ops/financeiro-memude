@@ -32,6 +32,8 @@ services:
       NUXT_APP_URL: "https://financas.memudecore.com.br"
       NFSE_ENABLED: "0"
       NFSE_AMBIENTE: "homologacao"
+      # E-mail do "Esqueci a senha" pelo Resend. Vazio = e-mail padrão do Supabase.
+      NUXT_RESEND_API_KEY: "${NUXT_RESEND_API_KEY:-}"
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 30s
