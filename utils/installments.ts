@@ -13,12 +13,15 @@ export interface InstallmentPlanItem {
  * Plano de parcelas mensais. Com `amountMode = 'total'` o valor informado é o
  * total da compra e é dividido em parcelas que fecham nos centavos; com 'each'
  * cada parcela recebe o valor informado. O vencimento mantém o dia original
- * (31/01 → 28/02 → 31/03), sem pular mês.
+ * (31/01 → 28/02 → 31/03), sem pular mês. `dueDateOverrides` troca o
+ * vencimento de parcelas específicas (chave = número da parcela, 1 em diante);
+ * as demais seguem o cálculo automático.
  */
 export function buildInstallmentPlan(
   base: { description?: string; amount?: number | string; dueDate?: string },
   count: number,
   amountMode: 'total' | 'each' = 'total',
+  dueDateOverrides: Record<number, string | undefined> = {},
   today: string = localDateISO(),
 ): InstallmentPlanItem[] {
   const total = Math.max(1, Math.floor(count))
@@ -34,7 +37,7 @@ export function buildInstallmentPlan(
   return amounts.map((amount, index) => ({
     description: `${description} (${index + 1}/${total})`,
     amount,
-    dueDate: addMonthsISO(firstDue, index, anchorDay),
+    dueDate: dueDateOverrides[index + 1]?.slice(0, 10) || addMonthsISO(firstDue, index, anchorDay),
     installmentNumber: index + 1,
     totalInstallments: total,
   }))

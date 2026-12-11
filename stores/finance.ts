@@ -430,11 +430,16 @@ export const useFinanceStore = defineStore('finance', {
      * valor digitado significa: 'total' (padrão) divide o total em N parcelas
      * que fecham nos centavos; 'each' repete o valor em cada parcela.
      */
-    async createInstallmentPayable(pBase: Partial<Payable>, count: number, amountMode: 'total' | 'each' = 'total') {
+    async createInstallmentPayable(
+      pBase: Partial<Payable>,
+      count: number,
+      amountMode: 'total' | 'each' = 'total',
+      dueDateOverrides: Record<number, string | undefined> = {},
+    ) {
       if (!this.canWrite())
         return
 
-      const items = buildInstallmentPlan(pBase, count, amountMode).map(plan => ({
+      const items = buildInstallmentPlan(pBase, count, amountMode, dueDateOverrides).map(plan => ({
         ...plan,
         competenceDate: pBase.competenceDate,
         categoryId: pBase.categoryId,
