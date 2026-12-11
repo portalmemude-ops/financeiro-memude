@@ -65,4 +65,9 @@ assert.deepEqual(each.map(p => p.amount), [1500, 1500], 'valor por parcela repet
 const odd = buildInstallmentPlan({ amount: 100, dueDate: '2026-05-10' }, 3)
 
 assert.deepEqual(odd.map(p => p.amount), [33.34, 33.33, 33.33], 'centavos fecham')
+
+const custom = buildInstallmentPlan({ amount: 300, dueDate: '2026-05-10' }, 3, 'total', { 2: '2026-06-25', 3: '' })
+
+assert.deepEqual(custom.map(p => p.dueDate), ['2026-05-10', '2026-06-25', '2026-07-10'], 'vencimento editado só na parcela escolhida')
+
 console.log('installments: ok')

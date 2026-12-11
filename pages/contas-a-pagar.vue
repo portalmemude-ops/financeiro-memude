@@ -112,9 +112,32 @@ const installmentMode = ref(false)
 const installmentCount = ref(3)
 const installmentAmountMode = ref<'total' | 'each'>('total')
 
+// Vencimentos editados à mão na prévia (chave = número da parcela). A parcela 1
+// usa o próprio campo "Vencimento"; as outras seguem mês a mês até serem trocadas.
+const installmentDueDates = ref<Record<number, string>>({})
+
 const installmentPreview = computed(() => installmentMode.value && installmentCount.value > 1
-  ? buildInstallmentPlan(editing.value, installmentCount.value, installmentAmountMode.value)
+  ? buildInstallmentPlan(editing.value, installmentCount.value, installmentAmountMode.value, installmentDueDates.value)
   : [])
+
+function setInstallmentDueDate(installmentNumber: number, value: string) {
+  if (installmentNumber === 1) {
+    editing.value.dueDate = value
+
+    return
+  }
+  if (value)
+    installmentDueDates.value = { ...installmentDueDates.value, [installmentNumber]: value }
+  else
+    resetInstallmentDueDate(installmentNumber)
+}
+
+function resetInstallmentDueDate(installmentNumber: number) {
+  const rest = { ...installmentDueDates.value }
+
+  delete rest[installmentNumber]
+  installmentDueDates.value = rest
+}
 
 const saving = ref(false)
 const actionLoading = ref(false)
@@ -142,6 +165,7 @@ function openNew() {
   installmentMode.value = false
   installmentCount.value = 3
   installmentAmountMode.value = 'total'
+  installmentDueDates.value = {}
   dialog.value = true
 }
 
@@ -198,7 +222,7 @@ async function save() {
     if (!data.id && installmentMode.value && installmentCount.value > 1) {
       if (payableAttachment.value?.hasPendingFile())
         throw new Error('Para anexar um arquivo diretamente, cadastre a conta sem parcelamento e depois edite cada parcela.')
-      await finance.createInstallmentPayable(data, installmentCount.value, installmentAmountMode.value)
+      await finance.createInstallmentPayable(data, installmentCount.value, installmentAmountMode.value, installmentDueDates.value)
     }
     else {
       const saved = await finance.savePayable(data)
@@ -828,6 +852,8 @@ async function runRecurrences() {
                 <VTable
                   v-if="installmentPreview.length"
                   density="compact"
+                  fixed-header
+                  :height="installmentPreview.length > 6 ? 320 : undefined"
                   class="mt-3 installment-preview"
                 >
                   <thead>
@@ -841,21 +867,36 @@ async function runRecurrences() {
                   </thead>
                   <tbody>
                     <tr
-                      v-for="item in installmentPreview.slice(0, 6)"
+                      v-for="item in installmentPreview"
                       :key="item.installmentNumber"
                     >
                       <td>{{ item.installmentNumber }}/{{ item.totalInstallments }}</td>
-                      <td>{{ formatDate(item.dueDate) }}</td>
+                      <td>
+                        <div class="d-flex align-center gap-1">
+                          <VTextField
+                            :model-value="item.dueDate"
+                            type="date"
+                            density="compact"
+                            variant="plain"
+                            hide-details
+                            :aria-label="`Vencimento da parcela ${item.installmentNumber}`"
+                            @update:model-value="value => setInstallmentDueDate(item.installmentNumber, value)"
+                          />
+                          <IconBtn
+                            v-if="installmentDueDates[item.installmentNumber]"
+                            size="x-small"
+                            title="Voltar ao vencimento automático"
+                            @click="resetInstallmentDueDate(item.installmentNumber)"
+                          >
+                            <VIcon
+                              icon="lucide-undo-2"
+                              size="16"
+                            />
+                          </IconBtn>
+                        </div>
+                      </td>
                       <td class="text-end tabular-nums">
                         {{ formatBRL(item.amount) }}
-                      </td>
-                    </tr>
-                    <tr v-if="installmentPreview.length > 6">
-                      <td
-                        colspan="3"
-                        class="text-medium-emphasis"
-                      >
-                        … e mais {{ installmentPreview.length - 6 }} parcela(s)
                       </td>
                     </tr>
                   </tbody>
