@@ -14,7 +14,7 @@ useHead({ title: 'Comissões' })
 const rows = computed(() => finance.companyCommissions.map(c => {
   const sale = finance.saleById(c.saleId)
   const insts = finance.installmentsOf(c.id)
-  const receivedAmount = insts.filter(i => i.status === 'received').reduce((s, i) => s + i.amount, 0)
+  const receivedAmount = finance.commissionReceived(c.id)
 
   return {
     ...c,
@@ -91,12 +91,6 @@ function receiveInstallment(receivableId?: string) {
   settleOpen.value = true
 }
 
-/** Repasse pago em parte: a conta a pagar ligada, para mostrar pago, restante e vencimento. */
-function splitPartial(payableId?: string) {
-  const p = payableId ? finance.payables.find(x => x.id === payableId) : undefined
-
-  return p?.status === 'partial' ? p : undefined
-}
 function paySplit(payableId?: string) {
   const p = finance.payables.find(x => x.id === payableId)
   if (!p)
@@ -388,59 +382,11 @@ async function confirmSettle(input: SettleConfirm) {
             </tbody>
           </VTable>
 
-          <div class="text-overline mb-2">
-            Divisão (splits)
-          </div>
-          <VTable density="compact">
-            <thead>
-              <tr>
-                <th>Beneficiário</th>
-                <th>%</th>
-                <th>Valor</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="sp in detail.splits"
-                :key="sp.id"
-              >
-                <td>
-                  {{ beneficiaryTypeLabels[sp.beneficiaryType] }}
-                  <span
-                    v-if="sp.beneficiaryId"
-                    class="text-disabled"
-                  >· {{ finance.employeeName(sp.beneficiaryId) }}</span>
-                </td>
-                <td>{{ formatPercent(sp.percentage) }}</td>
-                <td>{{ formatBRL(sp.amount) }}</td>
-                <td>
-                  <StatusChip
-                    :value="sp.status"
-                    :map="splitStatusMeta"
-                  />
-                  <div
-                    v-if="splitPartial(sp.payableId)"
-                    class="text-caption text-medium-emphasis mt-1"
-                  >
-                    Pago {{ formatBRL(splitPartial(sp.payableId)!.paidAmount) }} · resta {{ formatBRL(payableOutstanding(splitPartial(sp.payableId)!)) }} · vence {{ formatDate(splitPartial(sp.payableId)!.dueDate) }}
-                  </div>
-                </td>
-                <td class="text-end">
-                  <VBtn
-                    v-if="app.canManageFinance && sp.status === 'pending' && sp.payableId"
-                    size="x-small"
-                    color="primary"
-                    variant="tonal"
-                    @click="paySplit(sp.payableId)"
-                  >
-                    {{ splitPartial(sp.payableId) ? 'Pagar restante' : 'Pagar repasse' }}
-                  </VBtn>
-                </td>
-              </tr>
-            </tbody>
-          </VTable>
+          <CommissionSplitBreakdown
+            :commission-id="detail.commission.id"
+            :can-pay="app.canManageFinance"
+            @pay="paySplit"
+          />
         </VCardText>
         <VDivider />
         <VCardText class="d-flex justify-end">

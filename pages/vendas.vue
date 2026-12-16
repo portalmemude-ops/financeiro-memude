@@ -122,10 +122,6 @@ const selectedInstallments = computed(() =>
   selectedCommission.value ? finance.installmentsOf(selectedCommission.value.id) : [],
 )
 
-const selectedSplits = computed(() =>
-  selectedCommission.value ? finance.splitsOf(selectedCommission.value.id) : [],
-)
-
 function openDetails(s: Sale) {
   selected.value = s
   detailsDialog.value = true
@@ -676,41 +672,9 @@ function openDetails(s: Sale) {
               </tbody>
             </VTable>
 
-            <div class="text-caption text-disabled mt-4 mb-1">
-              Divisão (splits)
+            <div class="mt-4">
+              <CommissionSplitBreakdown :commission-id="selectedCommission.id" />
             </div>
-            <VTable density="compact">
-              <thead>
-                <tr>
-                  <th>Beneficiário</th>
-                  <th>%</th>
-                  <th>Valor</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="split in selectedSplits"
-                  :key="split.id"
-                >
-                  <td>
-                    {{ beneficiaryTypeLabels[split.beneficiaryType] }}
-                    <span
-                      v-if="split.beneficiaryId"
-                      class="text-disabled"
-                    >— {{ finance.employeeName(split.beneficiaryId) }}</span>
-                  </td>
-                  <td>{{ formatPercent(split.percentage) }}</td>
-                  <td>{{ formatBRL(split.amount) }}</td>
-                  <td>
-                    <StatusChip
-                      :value="split.status"
-                      :map="splitStatusMeta"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </VTable>
           </template>
 
           <VAlert

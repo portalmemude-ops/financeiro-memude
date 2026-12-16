@@ -429,6 +429,17 @@ export interface CommissionSplit {
   status: SplitStatus
 }
 
+/** Parte de cada beneficiário em um recebimento (ou estorno, negativo) da comissão. */
+export interface CommissionSplitAllocation {
+  id: string
+  companyId: string
+  commissionId: string
+  splitId: string
+  settlementId: string
+  amount: number
+  allocatedAt: string
+}
+
 // 👉 Notas Fiscais (NFS-e) ----------------------------------------------------
 
 export type InvoiceStatus = 'pending' | 'processing' | 'issued' | 'cancelled' | 'error'

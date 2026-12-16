@@ -8,6 +8,7 @@ import type {
   Commission,
   CommissionInstallment,
   CommissionSplit,
+  CommissionSplitAllocation,
   CostCenter,
   Development,
   Employee,
@@ -80,6 +81,7 @@ export const useFinanceStore = defineStore('finance', {
     commissions: [] as Commission[],
     commissionInstallments: [] as CommissionInstallment[],
     commissionSplits: [] as CommissionSplit[],
+    commissionSplitAllocations: [] as CommissionSplitAllocation[],
     invoices: [] as Invoice[],
     notifications: [] as AppNotification[],
     notificationRules: [] as NotificationRule[],
@@ -225,6 +227,21 @@ export const useFinanceStore = defineStore('finance', {
         .sort((a, b) => a.installmentNumber - b.installmentNumber),
     splitsOf: state => (commissionId: string) =>
       state.commissionSplits.filter(x => x.commissionId === commissionId),
+    allocationsOf: state => (commissionId: string) =>
+      state.commissionSplitAllocations
+        .filter(x => x.commissionId === commissionId)
+        .sort((a, b) => a.allocatedAt.localeCompare(b.allocatedAt)),
+
+    /** Quanto da comissão já entrou (soma do recebido nos títulos das parcelas, inclusive parciais). */
+    commissionReceived(): (commissionId: string) => number {
+      return (commissionId: string) => this.commissionInstallments
+        .filter(i => i.commissionId === commissionId && i.receivableId)
+        .reduce((sum, i) => {
+          const r = this.receivables.find(x => x.id === i.receivableId)
+
+          return sum + (r && r.status !== 'cancelled' ? Number(r.receivedAmount ?? 0) : 0)
+        }, 0)
+    },
     commissionOfSale(): (saleId: string) => Commission | undefined {
       const cid = this.cid
 
@@ -251,6 +268,7 @@ export const useFinanceStore = defineStore('finance', {
       this.commissions = (data.commissions ?? []) as Commission[]
       this.commissionInstallments = (data.commissionInstallments ?? []) as CommissionInstallment[]
       this.commissionSplits = (data.commissionSplits ?? []) as CommissionSplit[]
+      this.commissionSplitAllocations = (data.commissionSplitAllocations ?? []) as CommissionSplitAllocation[]
       this.payables = (data.payables ?? []) as Payable[]
       this.receivables = (data.receivables ?? []) as Receivable[]
       this.transactions = (data.transactions ?? []) as Transaction[]
@@ -289,6 +307,7 @@ export const useFinanceStore = defineStore('finance', {
       this.commissions = fresh.commissions as unknown as Commission[]
       this.commissionInstallments = fresh.installments as unknown as CommissionInstallment[]
       this.commissionSplits = fresh.splits as unknown as CommissionSplit[]
+      this.commissionSplitAllocations = fresh.allocations as unknown as CommissionSplitAllocation[]
     },
 
     // ---- helpers -------------------------------------------------------------
