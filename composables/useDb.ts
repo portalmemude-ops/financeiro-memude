@@ -64,6 +64,9 @@ export interface SettleInput {
   account?: string
   proofUrl?: string
   requestId?: string
+
+  /** Na baixa parcial, novo vencimento do restante (AAAA-MM-DD). */
+  nextDueDate?: string
 }
 
 export function useDb() {
@@ -327,6 +330,7 @@ export function useDb() {
         account_name: input.account?.trim() || null,
         proof: input.proofUrl,
         request_key: input.requestId ?? crypto.randomUUID(),
+        next_due: input.nextDueDate || null,
       })
 
       if (error)

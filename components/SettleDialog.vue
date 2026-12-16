@@ -10,6 +10,9 @@ export interface SettleConfirm {
   method: string
   account: string
   notes?: string
+
+  /** Vencimento do restante, informado na baixa parcial (AAAA-MM-DD). */
+  nextDueDate?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -24,6 +27,12 @@ const props = withDefaults(defineProps<{
   defaultMethod?: string
   accounts?: string[]
   loading?: boolean
+
+  /** Na baixa parcial, pede o vencimento da próxima parcela (contas a pagar). */
+  askNextDue?: boolean
+
+  /** Vencimento atual da conta, sugerido quando ainda não passou. */
+  currentDueDate?: string
 }>(), {
   kind: 'payment',
   title: undefined,
@@ -32,6 +41,8 @@ const props = withDefaults(defineProps<{
   defaultMethod: 'pix',
   accounts: () => [],
   loading: false,
+  askNextDue: false,
+  currentDueDate: undefined,
 })
 
 const emit = defineEmits<{
@@ -47,11 +58,27 @@ const when = ref('')
 const method = ref('pix')
 const account = ref('')
 const notes = ref('')
+const nextDue = ref('')
 
 const accountItems = computed(() => [...new Set([props.defaultAccount, ...props.accounts].filter(Boolean))].sort())
 const isPayment = computed(() => props.kind === 'payment')
 const heading = computed(() => props.title ?? (isPayment.value ? 'Registrar pagamento' : 'Registrar recebimento'))
 const partial = computed(() => amount.value != null && amount.value < props.remaining)
+const showNextDue = computed(() => props.askNextDue && partial.value)
+const paymentDay = computed(() => (when.value || localDateTimeInput()).slice(0, 10))
+
+const partialMessage = computed(() => {
+  const left = formatBRL(subtractMoney(props.remaining, amount.value ?? 0))
+
+  return showNextDue.value && nextDue.value
+    ? `Baixa parcial: ficam ${left} em aberto, com vencimento em ${formatDate(nextDue.value)}.`
+    : `Baixa parcial: ficam ${left} em aberto.`
+})
+
+const nextDueRules = [
+  (v: string) => !!v || 'Informe quando o restante será pago',
+  (v: string) => !v || v >= paymentDay.value || 'Não pode ser antes da data do pagamento',
+]
 
 watch(() => props.modelValue, open => {
   if (!open)
@@ -61,6 +88,10 @@ watch(() => props.modelValue, open => {
   method.value = props.defaultMethod || 'pix'
   account.value = props.defaultAccount || accountItems.value[0] || ''
   notes.value = ''
+
+  const due = props.currentDueDate?.slice(0, 10) ?? ''
+
+  nextDue.value = due && due > localDateISO() ? due : ''
 }, { immediate: true })
 
 async function confirm() {
@@ -73,6 +104,7 @@ async function confirm() {
     method: method.value,
     account: account.value.trim(),
     notes: notes.value.trim() || undefined,
+    nextDueDate: showNextDue.value ? nextDue.value : undefined,
   })
 }
 </script>
@@ -140,6 +172,21 @@ async function confirm() {
                 label="Forma"
               />
             </VCol>
+            <VCol
+              v-if="showNextDue"
+              cols="12"
+              sm="6"
+            >
+              <VTextField
+                v-model="nextDue"
+                label="Vencimento da próxima parcela"
+                type="date"
+                :min="paymentDay"
+                :rules="nextDueRules"
+                hint="O restante passa a vencer nesta data"
+                persistent-hint
+              />
+            </VCol>
             <VCol cols="12">
               <slot name="extra" />
             </VCol>
@@ -151,7 +198,7 @@ async function confirm() {
             density="compact"
             class="mt-2"
           >
-            Baixa parcial: ficam {{ formatBRL(subtractMoney(remaining, amount ?? 0)) }} em aberto.
+            {{ partialMessage }}
           </VAlert>
         </VForm>
       </VCardText>
