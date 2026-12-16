@@ -290,7 +290,7 @@ async function doPay(input: SettleConfirm) {
     await finance.payPayable(payTarget.value.id, { ...input, proofUrl: payProof.value || undefined })
     payDialog.value = false
     showMessage(input.amount < payableOutstanding(payTarget.value)
-      ? 'Pagamento parcial registrado. O restante continua em aberto.'
+      ? `Pagamento parcial registrado. O restante vence em ${formatDate(input.nextDueDate ?? payTarget.value.dueDate)}.`
       : 'Pagamento registrado com sucesso.')
   }
   catch (error) {
@@ -951,6 +951,8 @@ async function runRecurrences() {
       :default-method="payTarget?.paymentMethod || 'pix'"
       :accounts="payAccounts"
       :loading="actionLoading"
+      ask-next-due
+      :current-due-date="payTarget?.dueDate"
       @confirm="doPay"
     >
       <template #extra>

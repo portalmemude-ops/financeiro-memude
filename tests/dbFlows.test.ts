@@ -112,6 +112,38 @@ async function main() {
     assert.equal(String(saved.amount), '10.01')
   })
 
+  // ---- Repasse pago em parcelas ------------------------------------------------
+  const repasse = await as('finance', tx => one(tx, 'select * from public.save_payable_entry(null, $1)', [{
+    companyId: COMPANY, description: 'Comissão corretor — teste parcelado', amount: 3991.70, dueDate: '2027-01-31', account: 'Conta MeMude',
+  }]))
+
+  await check('baixa parcial com vencimento da próxima parcela muda o vencimento do restante', async () => {
+    const saved = await as('finance', tx => one(tx, 'select *, due_date::text as due from public.settle_payable($1, 1995.85, $2, \'pix\', null, null, gen_random_uuid(), $3)', [repasse.id, '2026-12-11T10:00:00-03:00', '2026-12-17']))
+
+    assert.equal(saved.status, 'partial')
+    assert.equal(Number(saved.paid_amount), 1995.85)
+    assert.equal(saved.due, '2026-12-17', 'restante vence na data informada')
+  })
+
+  await check('vencimento da próxima parcela antes do pagamento é recusado', async () => {
+    await rejects(as('finance', tx => one(tx, 'select * from public.settle_payable($1, 100, $2, null, null, null, gen_random_uuid(), $3)', [repasse.id, '2026-12-16T10:00:00-03:00', '2026-12-10'])), /anterior/i, 'vencimento no passado')
+  })
+
+  await check('baixa parcial sem data mantém o vencimento (chamada antiga, 7 argumentos)', async () => {
+    const saved = await as('finance', tx => one(tx, 'select *, due_date::text as due from public.settle_payable($1, 1000, now(), \'pix\', null, null, gen_random_uuid())', [repasse.id]))
+
+    assert.equal(saved.status, 'partial')
+    assert.equal(saved.due, '2026-12-17')
+  })
+
+  await check('última parcela quita e ignora a data de próxima parcela', async () => {
+    const saved = await as('finance', tx => one(tx, 'select *, due_date::text as due from public.settle_payable($1, 995.85, now(), \'pix\', null, null, gen_random_uuid(), $2)', [repasse.id, '2027-03-01']))
+
+    assert.equal(saved.status, 'paid')
+    assert.equal(Number(saved.paid_amount), 3991.70)
+    assert.equal(saved.due, '2026-12-17', 'quitação não mexe no vencimento')
+  })
+
   // ---- Contas a receber -------------------------------------------------------
   const receivable = await as('finance', tx => one(tx, 'select * from public.save_receivable_entry(null, $1, null, null)', [{
     companyId: COMPANY, description: 'Comissão avulsa', clientName: 'Cliente Teste', amount: 2500, dueDate: '2026-12-10', invoiceRule: 'none', recurrence: 'once',

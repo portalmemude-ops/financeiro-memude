@@ -81,7 +81,7 @@ function openDetail(c: Commission) {
 const { accountNames } = useAccountBalances()
 const settleOpen = ref(false)
 const settleLoading = ref(false)
-const settleTarget = ref<{ kind: 'receipt' | 'payment'; id: string; description: string; remaining: number; account?: string; method?: string } | null>(null)
+const settleTarget = ref<{ kind: 'receipt' | 'payment'; id: string; description: string; remaining: number; account?: string; method?: string; dueDate?: string } | null>(null)
 
 function receiveInstallment(receivableId?: string) {
   const r = finance.receivables.find(x => x.id === receivableId)
@@ -90,11 +90,18 @@ function receiveInstallment(receivableId?: string) {
   settleTarget.value = { kind: 'receipt', id: r.id, description: r.description, remaining: receivableOutstanding(r) }
   settleOpen.value = true
 }
+
+/** Repasse pago em parte: a conta a pagar ligada, para mostrar pago, restante e vencimento. */
+function splitPartial(payableId?: string) {
+  const p = payableId ? finance.payables.find(x => x.id === payableId) : undefined
+
+  return p?.status === 'partial' ? p : undefined
+}
 function paySplit(payableId?: string) {
   const p = finance.payables.find(x => x.id === payableId)
   if (!p)
     return
-  settleTarget.value = { kind: 'payment', id: p.id, description: p.description, remaining: payableOutstanding(p), account: p.account, method: p.paymentMethod }
+  settleTarget.value = { kind: 'payment', id: p.id, description: p.description, remaining: payableOutstanding(p), account: p.account, method: p.paymentMethod, dueDate: p.dueDate }
   settleOpen.value = true
 }
 
@@ -109,8 +116,11 @@ async function confirmSettle(input: SettleConfirm) {
       notify.success('Recebimento registrado.')
     }
     else {
-      await finance.payPayable(target.id, { amount: input.amount, settledAt: input.settledAt, method: input.method, account: input.account })
-      notify.success('Repasse pago.')
+      const saved = await finance.payPayable(target.id, { amount: input.amount, settledAt: input.settledAt, method: input.method, account: input.account, nextDueDate: input.nextDueDate })
+
+      notify.success(saved?.status === 'partial'
+        ? `Parte do repasse paga. O restante vence em ${formatDate(saved.dueDate)}.`
+        : 'Repasse pago.')
     }
     settleOpen.value = false
   }
@@ -410,6 +420,12 @@ async function confirmSettle(input: SettleConfirm) {
                     :value="sp.status"
                     :map="splitStatusMeta"
                   />
+                  <div
+                    v-if="splitPartial(sp.payableId)"
+                    class="text-caption text-medium-emphasis mt-1"
+                  >
+                    Pago {{ formatBRL(splitPartial(sp.payableId)!.paidAmount) }} · resta {{ formatBRL(payableOutstanding(splitPartial(sp.payableId)!)) }} · vence {{ formatDate(splitPartial(sp.payableId)!.dueDate) }}
+                  </div>
                 </td>
                 <td class="text-end">
                   <VBtn
@@ -419,7 +435,7 @@ async function confirmSettle(input: SettleConfirm) {
                     variant="tonal"
                     @click="paySplit(sp.payableId)"
                   >
-                    Pagar repasse
+                    {{ splitPartial(sp.payableId) ? 'Pagar restante' : 'Pagar repasse' }}
                   </VBtn>
                 </td>
               </tr>
@@ -449,6 +465,8 @@ async function confirmSettle(input: SettleConfirm) {
       :default-method="settleTarget?.method || 'pix'"
       :accounts="accountNames"
       :loading="settleLoading"
+      :ask-next-due="settleTarget?.kind === 'payment'"
+      :current-due-date="settleTarget?.dueDate"
       @confirm="confirmSettle"
     />
   </div>

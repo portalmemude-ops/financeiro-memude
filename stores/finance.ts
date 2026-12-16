@@ -599,12 +599,16 @@ export const useFinanceStore = defineStore('finance', {
       Object.assign(p, saved)
       await this.refreshLedgerFor({ payableId: id })
 
-      // se esta conta é um repasse de comissão, marca o split vinculado como pago
+      // repasse de comissão: o split só fica pago quando a conta quita (o banco faz o mesmo)
       const split = this.commissionSplits.find(s => s.payableId === id)
-      if (split && split.status === 'pending')
+      if (split && split.status === 'pending' && saved.status === 'paid')
         split.status = 'paid'
 
-      this.logAudit('pay', 'payable', `Baixa: ${p.description} — ${formatBRL(amount)}`, p.id)
+      const next = saved.status === 'partial' && opts.nextDueDate
+        ? ` — restante vence em ${formatDate(opts.nextDueDate)}`
+        : ''
+
+      this.logAudit('pay', 'payable', `Baixa: ${p.description} — ${formatBRL(amount)}${next}`, p.id)
 
       return saved
     },
