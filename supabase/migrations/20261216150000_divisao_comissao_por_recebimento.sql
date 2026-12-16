@@ -8,8 +8,8 @@
 --
 -- 1. commission_split_allocations: para cada recebimento (e estorno) de uma
 --    comissão, a parte de cada beneficiário, proporcional ao valor de cada
---    divisão. Os centavos que sobram do arredondamento vão para a imobiliária,
---    então a soma sempre fecha com o valor recebido.
+--    divisão, calculada pelo acumulado: a soma de cada recebimento fecha com o
+--    valor recebido e, quando a comissão quita, cada parte fecha no seu total.
 -- 2. Status recalculados sempre que o recebido muda:
 --    - comissão: pendente / parcial / recebida;
 --    - parte da imobiliária: "paid" (recebida) quando a comissão é toda
@@ -77,6 +77,7 @@ declare
   st public.settlements;
   target_commission uuid;
   total numeric;
+  received_before numeric;
   allocated numeric := 0;
   share numeric;
   split record;
@@ -123,9 +124,18 @@ begin
     return;
   end if;
 
+  select coalesce(sum(a.amount), 0)
+    into received_before
+    from public.commission_split_allocations a
+   where a.commission_id = target_commission;
+
+  -- Divide pelo acumulado (o que cada parte deveria ter recebido até aqui menos
+  -- o que já recebeu): quando a comissão quita, cada parte fecha no seu total.
   -- Imobiliária por último: fica com os centavos do arredondamento.
   for split in
-    select cs.id, cs.amount
+    select cs.id,
+           cs.amount,
+           coalesce((select sum(a.amount) from public.commission_split_allocations a where a.split_id = cs.id), 0) as already
       from public.commission_splits cs
      where cs.commission_id = target_commission
        and cs.amount > 0
@@ -135,7 +145,7 @@ begin
     if idx = split_count then
       share := st.amount - allocated;
     else
-      share := round(st.amount * split.amount / total, 2);
+      share := round((received_before + st.amount) * split.amount / total, 2) - split.already;
     end if;
     allocated := allocated + share;
 
