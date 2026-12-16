@@ -249,6 +249,24 @@ async function main() {
     assert.equal(await allocationsOf(a2.id), 4024.74, 'imobiliária fecha no total')
   })
 
+  await check('construtora paga um centavo a mais (Ulisses): corretor fica no total dele, sobra vai para a imobiliária', async () => {
+    const sale3 = await one(db, 'insert into public.sales(company_id, buyer_name, sale_value, sale_date) values ($1, \'Ulisses\', 222975.24, \'2026-11-23\') returning id', [COMPANY])
+    const c3 = await one(db, 'insert into public.commissions(company_id, sale_id, total_amount, net_amount, receipt_type, status) values ($1, $2, 8919.01, 7983.41, \'launch_passthrough\', \'pending\') returning id', [COMPANY, sale3.id])
+    const r3 = await one(db, 'insert into public.receivables(company_id, sale_id, description, amount, due_date, invoice_rule, status) values ($1, $2, \'Comissão 3\', 7983.41, \'2027-01-31\', \'none\', \'open\') returning id', [COMPANY, sale3.id])
+    const i3 = await one(db, 'insert into public.commission_installments(commission_id, installment_number, amount, status, receivable_id) values ($1, 1, 7983.41, \'pending\', $2) returning id', [c3.id, r3.id])
+
+    await db.query('update public.receivables set commission_installment_id = $1 where id = $2', [i3.id, r3.id])
+
+    const b3 = await one(db, 'insert into public.commission_splits(commission_id, beneficiary_type, percentage, amount, status) values ($1, \'broker\', 50, 3991.70, \'pending\') returning id', [c3.id])
+    const a3 = await one(db, 'insert into public.commission_splits(commission_id, beneficiary_type, percentage, amount, status) values ($1, \'brokerage\', 50, 3991.70, \'pending\') returning id', [c3.id])
+
+    await as('finance', tx => one(tx, 'select id from public.settle_receivable($1, 3991.69, now(), null, null, null, gen_random_uuid(), null)', [r3.id]))
+    await as('finance', tx => one(tx, 'select id from public.settle_receivable($1, 3991.72, now(), null, null, null, gen_random_uuid(), null)', [r3.id]))
+
+    assert.equal(await allocationsOf(b3.id), 3991.70, 'corretor no total combinado')
+    assert.equal(await allocationsOf(a3.id), 3991.71, 'imobiliária fica com o centavo a mais')
+  })
+
   await check('ninguém grava a divisão direto pela tela', async () => {
     await rejects(as('finance', tx => one(tx, 'insert into public.commission_split_allocations(company_id, commission_id, split_id, settlement_id, amount, allocated_at) select $1, $2, $3, id, 1, now() from public.settlements limit 1 returning id', [COMPANY, commission.id, brokerSplit.id])), /permission|denied|negad/i, 'insert direto')
   })
