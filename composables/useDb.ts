@@ -459,10 +459,11 @@ export function useDb() {
 
     /** Comissões, parcelas e divisões (tabelas pequenas) depois de uma baixa ligada a comissão. */
     async loadCommissionTables() {
-      const [commissions, installments, splits] = await Promise.all([
+      const [commissions, installments, splits, allocations] = await Promise.all([
         db.from('commissions').select('*').eq('company_id', companyId()),
         db.from('commission_installments').select('*'),
         db.from('commission_splits').select('*'),
+        db.from('commission_split_allocations').select('*').eq('company_id', companyId()),
       ])
 
       for (const result of [commissions, installments, splits]) {
@@ -474,6 +475,9 @@ export function useDb() {
         commissions: (commissions.data as Record<string, unknown>[]).map(camelize),
         installments: (installments.data as Record<string, unknown>[]).map(camelize),
         splits: (splits.data as Record<string, unknown>[]).map(camelize),
+
+        // tabela nova: sem ela (banco ainda não atualizado), a tela segue sem a divisão por recebimento
+        allocations: allocations.error ? [] : (allocations.data as Record<string, unknown>[]).map(camelize),
       }
     },
 

@@ -44,7 +44,13 @@ const CORE_TABLES = [
 ] as const
 
 const OPTIONAL_TABLES = [
-  'funnel_cards', 'funnel_history', 'invoices', 'notifications', 'notification_rules', 'settlements',
+  'funnel_cards',
+  'funnel_history',
+  'invoices',
+  'notifications',
+  'notification_rules',
+  'settlements',
+  'commission_split_allocations',
 ] as const
 
 const TABLES = [...CORE_TABLES, ...OPTIONAL_TABLES] as const
@@ -183,6 +189,7 @@ export async function loadAppData(): Promise<AppData | null> {
       commissions: camelizeRows(data.commissions),
       commissionInstallments: camelizeRows(data.commission_installments),
       commissionSplits: camelizeRows(data.commission_splits),
+      commissionSplitAllocations: camelizeRows(data.commission_split_allocations),
       payables: camelizeRows(data.payables),
       receivables: camelizeRows(data.receivables),
       transactions: camelizeRows(data.transactions),

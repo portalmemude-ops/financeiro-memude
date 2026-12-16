@@ -164,6 +164,75 @@ async function main() {
     assert.equal(Number(reversed.received_amount), 0)
   })
 
+  // ---- Comissão recebida em partes: divisão por recebimento -------------------
+  const sale = await one(db, 'insert into public.sales(company_id, buyer_name, sale_value, sale_date) values ($1, \'Pamela\', 224820.81, \'2026-11-14\') returning id', [COMPANY])
+  const commission = await one(db, 'insert into public.commissions(company_id, sale_id, total_amount, net_amount, receipt_type, status) values ($1, $2, 8992.83, 8049.48, \'launch_passthrough\', \'pending\') returning id', [COMPANY, sale.id])
+  const commissionReceivable = await one(db, 'insert into public.receivables(company_id, sale_id, description, amount, due_date, invoice_rule, status, account) values ($1, $2, \'Comissão Laguna Ville - Pamela\', 8049.48, \'2026-12-31\', \'none\', \'open\', \'Conta MeMude\') returning id', [COMPANY, sale.id])
+  const installment = await one(db, 'insert into public.commission_installments(commission_id, installment_number, amount, expected_date, status, receivable_id) values ($1, 1, 8049.48, \'2026-12-31\', \'pending\', $2) returning id', [commission.id, commissionReceivable.id])
+
+  await db.query('update public.receivables set commission_installment_id = $1 where id = $2', [installment.id, commissionReceivable.id])
+
+  const brokerSplit = await one(db, 'insert into public.commission_splits(commission_id, beneficiary_type, percentage, amount, status) values ($1, \'broker\', 50, 4024.74, \'pending\') returning id', [commission.id])
+  const agencySplit = await one(db, 'insert into public.commission_splits(commission_id, beneficiary_type, percentage, amount, status) values ($1, \'brokerage\', 50, 4024.74, \'pending\') returning id', [commission.id])
+
+  const allocationsOf = async (splitId: string) => Number((await one(db, 'select coalesce(sum(amount), 0)::numeric as total from public.commission_split_allocations where split_id = $1', [splitId])).total)
+  const statusOf = async () => one(db, 'select c.status as commission, cs.status as agency from public.commissions c join public.commission_splits cs on cs.commission_id = c.id and cs.beneficiary_type = \'brokerage\' where c.id = $1', [commission.id])
+
+  await check('primeira metade da comissão: metade de cada lado e comissão parcial', async () => {
+    await as('finance', tx => one(tx, 'select * from public.settle_receivable($1, 4024.74, $2, \'pix\', \'Conta MeMude\', null, gen_random_uuid(), null)', [commissionReceivable.id, '2026-12-10T10:00:00-03:00']))
+
+    assert.equal(await allocationsOf(brokerSplit.id), 2012.37, 'corretor')
+    assert.equal(await allocationsOf(agencySplit.id), 2012.37, 'imobiliária')
+
+    const st = await statusOf()
+
+    assert.equal(st.commission, 'partial')
+    assert.equal(st.agency, 'pending', 'imobiliária ainda tem o que receber')
+  })
+
+  await check('segunda metade quita: comissão recebida e parte da imobiliária recebida', async () => {
+    await as('finance', tx => one(tx, 'select * from public.settle_receivable($1, 4024.74, $2, \'pix\', \'Conta MeMude\', null, gen_random_uuid(), null)', [commissionReceivable.id, '2026-12-20T10:00:00-03:00']))
+
+    assert.equal(await allocationsOf(brokerSplit.id), 4024.74)
+    assert.equal(await allocationsOf(agencySplit.id), 4024.74)
+
+    const st = await statusOf()
+
+    assert.equal(st.commission, 'received')
+    assert.equal(st.agency, 'paid')
+
+    const rows = await db.query<{ n: number }>('select count(*)::int as n from public.commission_split_allocations where commission_id = $1', [commission.id])
+
+    assert.equal(rows.rows[0].n, 4, 'dois recebimentos x duas partes')
+  })
+
+  await check('estorno de um recebimento devolve a parte de cada lado e reabre a imobiliária', async () => {
+    const last = await one(db, 'select id from public.settlements where receivable_id = $1 and type = \'receipt\' order by settled_at desc limit 1', [commissionReceivable.id])
+
+    await as('finance', tx => one(tx, 'select * from public.reverse_receivable_settlement($1, now(), \'teste\', gen_random_uuid())', [last.id]))
+
+    assert.equal(await allocationsOf(brokerSplit.id), 2012.37)
+    assert.equal(await allocationsOf(agencySplit.id), 2012.37)
+
+    const st = await statusOf()
+
+    assert.equal(st.commission, 'partial')
+    assert.equal(st.agency, 'pending')
+  })
+
+  await check('centavos do arredondamento: a soma das partes fecha com o recebido', async () => {
+    const saved = await as('finance', tx => one(tx, 'select id from public.settle_receivable($1, 0.03, now(), null, null, null, gen_random_uuid(), null)', [commissionReceivable.id]))
+    const st = await one(db, 'select id from public.settlements where receivable_id = $1 and amount = 0.03', [saved.id])
+    const parts = await db.query<{ type: string; amount: string }>('select cs.beneficiary_type as type, a.amount from public.commission_split_allocations a join public.commission_splits cs on cs.id = a.split_id where a.settlement_id = $1 order by cs.beneficiary_type', [st.id])
+
+    assert.deepEqual(parts.rows.map(r => [r.type, Number(r.amount)]), [['broker', 0.02], ['brokerage', 0.01]], 'arredondamento')
+    assert.equal(parts.rows.reduce((s, r) => s + Number(r.amount), 0).toFixed(2), '0.03')
+  })
+
+  await check('ninguém grava a divisão direto pela tela', async () => {
+    await rejects(as('finance', tx => one(tx, 'insert into public.commission_split_allocations(company_id, commission_id, split_id, settlement_id, amount, allocated_at) select $1, $2, $3, id, 1, now() from public.settlements limit 1 returning id', [COMPANY, commission.id, brokerSplit.id])), /permission|denied|negad/i, 'insert direto')
+  })
+
   // ---- Transferências -----------------------------------------------------------
   await check('transferência cria duas pernas fora do DRE e pode ser desfeita', async () => {
     const id = (await as('finance', tx => one<{ id: string }>(tx, 'select public.register_account_transfer($1, \'Conta MeMude\', \'Caixa\', 150, \'2026-12-03\', null) as id', [COMPANY]))).id
