@@ -106,6 +106,21 @@ const proofLink = ref('')
 const attachmentReference = ref('')
 const originalPaidAmount = ref(0)
 const paymentSituation = ref<'paid' | 'unpaid'>('unpaid')
+
+// Resumo da baixa na edição: total da conta, quanto já saiu e quanto falta.
+// O total acompanha o campo "Valor" se ele for alterado no formulário.
+const paymentSummary = computed(() => {
+  const total = Number(editing.value.amount) || 0
+  const paid = originalPaidAmount.value
+  const remaining = Math.max(Math.round((total - paid) * 100) / 100, 0)
+
+  return [
+    { label: 'Valor total', value: total, color: '' },
+    { label: 'Já pago', value: paid, color: 'success' },
+    { label: 'Falta pagar', value: remaining, color: remaining > 0 ? 'warning' : '' },
+  ]
+})
+
 const reopenReason = ref('')
 const beneficiaryKind = ref<'supplier' | 'employee'>('supplier')
 const installmentMode = ref(false)
@@ -636,6 +651,34 @@ async function runRecurrences() {
                     Não pago
                   </VBtn>
                 </VBtnToggle>
+                <VRow
+                  v-if="paymentSituation === 'paid'"
+                  dense
+                  class="mt-1"
+                >
+                  <VCol
+                    v-for="item in paymentSummary"
+                    :key="item.label"
+                    cols="12"
+                    sm="4"
+                  >
+                    <VSheet
+                      border
+                      rounded="lg"
+                      class="pa-3 h-100"
+                    >
+                      <div class="text-caption text-medium-emphasis">
+                        {{ item.label }}
+                      </div>
+                      <div
+                        class="text-subtitle-1 font-weight-bold"
+                        :class="item.color ? `text-${item.color}` : ''"
+                      >
+                        {{ formatBRL(item.value) }}
+                      </div>
+                    </VSheet>
+                  </VCol>
+                </VRow>
                 <VAlert
                   v-if="paymentSituation === 'unpaid'"
                   type="warning"
