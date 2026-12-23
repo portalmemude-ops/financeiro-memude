@@ -83,6 +83,7 @@ const initialSituation = ref<'pending' | 'received'>('pending')
 const initialReceipt = ref<ReceiptInput>(newReceipt())
 const externalInvoice = ref<ExternalInvoiceInput>(newExternalInvoice())
 const invoiceFileRef = ref<{ upload: (entityId?: string) => Promise<string | undefined>; hasPendingFile: () => boolean } | null>(null)
+const proofField = ref<{ upload: (entityId?: string) => Promise<string | undefined>; hasPendingFile: () => boolean }>()
 const saving = ref(false)
 const actionLoading = ref(false)
 const notify = useNotify()
@@ -210,6 +211,8 @@ async function save() {
       saved = await finance.saveReceivable(structuredClone(toRaw(saved)), { externalInvoice: externalInvoice.value }) ?? saved
     }
     editing.value = structuredClone(toRaw(saved))
+    if (proofField.value?.hasPendingFile())
+      await proofField.value.upload(saved.id)
     if (shouldReopen) {
       const reopened = await finance.reopenReceivable(saved.id, reopenReason.value.trim())
       if (!reopened)
@@ -227,7 +230,9 @@ async function save() {
 
     const message = accountWasSaved && shouldReopen
       ? `Os dados da conta foram salvos, mas não foi possível estornar o recebimento: ${detail}`
-      : detail
+      : accountWasSaved && proofField.value?.hasPendingFile()
+        ? `A conta foi salva, mas o comprovante não foi enviado: ${detail}`
+        : detail
 
     showMessage(message, 'error')
   }
@@ -327,6 +332,21 @@ async function doDelete() {
     actionLoading.value = false
     deleteTarget.value = null
   }
+}
+
+/** Comprovante para abrir direto da lista: o mais novo ou o link guardado na conta. */
+function proofHref(r: Receivable) {
+  const file = finance.attachmentsOf('receivable', r.id, 'comprovante')[0]
+
+  return file ? attachmentUrl(file.id) : attachmentHref(r.proofUrl, app.currentCompanyId)
+}
+
+function onProofDeleted(reference: string) {
+  if (editing.value.proofUrl !== reference)
+    return
+  editing.value.proofUrl = undefined
+  if (editing.value.id)
+    finance.clearAttachmentReference('receivable', editing.value.id)
 }
 
 function invoiceOf(receivableId: string) {
@@ -582,6 +602,18 @@ async function doReverse() {
               <VIcon icon="lucide-check-check" />
               <VTooltip activator="parent">
                 Registrar recebimento
+              </VTooltip>
+            </IconBtn>
+            <IconBtn
+              v-if="proofHref(item)"
+              :href="proofHref(item)"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Ver comprovante"
+            >
+              <VIcon icon="lucide-paperclip" />
+              <VTooltip activator="parent">
+                Ver comprovante
               </VTooltip>
             </IconBtn>
             <IconBtn
@@ -874,6 +906,7 @@ async function doReverse() {
                     ref="invoiceFileRef"
                     v-model="externalInvoice.documentUrl"
                     entity-type="receivable"
+                    kind="nfse"
                     :entity-id="editing.id ?? ''"
                     :auto-upload="false"
                     label="Arquivo da NFS-e emitida (PDF, PNG ou JPEG)"
@@ -931,6 +964,17 @@ async function doReverse() {
                   />
                 </VCol>
               </template>
+              <VCol cols="12">
+                <AttachmentField
+                  ref="proofField"
+                  entity-type="receivable"
+                  :entity-id="editing.id"
+                  kind="comprovante"
+                  label="Anexar comprovante do recebimento"
+                  :reference="editing.proofUrl"
+                  @deleted="onProofDeleted"
+                />
+              </VCol>
               <VCol cols="12">
                 <VAlert
                   v-if="editing.invoiceRule === 'immediate'"

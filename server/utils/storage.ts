@@ -6,6 +6,7 @@ import { serviceRoleClient } from './service-client'
 export const ATTACHMENT_BUCKET = 'financial-attachments'
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 export const ALLOWED_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'application/pdf'])
+export const ATTACHMENT_KINDS = new Set(['boleto', 'comprovante', 'nfse'])
 export const ENTITY_TABLES = {
   payable: 'payables',
   receivable: 'receivables',

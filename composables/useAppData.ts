@@ -51,6 +51,7 @@ const OPTIONAL_TABLES = [
   'notification_rules',
   'settlements',
   'commission_split_allocations',
+  'attachments',
 ] as const
 
 const TABLES = [...CORE_TABLES, ...OPTIONAL_TABLES] as const
@@ -194,6 +195,7 @@ export async function loadAppData(): Promise<AppData | null> {
       receivables: camelizeRows(data.receivables),
       transactions: camelizeRows(data.transactions),
       settlements: camelizeRows(data.settlements),
+      attachments: camelizeRows(data.attachments),
       funnelCards: camelizeRows(data.funnel_cards),
       funnelHistory: camelizeRows(data.funnel_history),
       invoices: mapInvoices(data.invoices),

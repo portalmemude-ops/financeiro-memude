@@ -90,17 +90,13 @@ const accountOptions = computed(() =>
   [...new Set(finance.companyPayables.map(p => (p.account ?? '').trim()).filter(Boolean))].sort(),
 )
 
-const attachmentHref = (value?: string) => {
-  if (!value || value.startsWith('http') || value.startsWith('/'))
-    return value
-
-  return `/api/storage/legacy/download?companyId=${encodeURIComponent(app.currentCompanyId)}&path=${encodeURIComponent(value)}`
-}
-
 // 👉 Dialog form
 const dialog = ref(false)
 const formRef = ref()
-const payableAttachment = ref<{ upload: (entityId: string) => Promise<string | undefined>; hasPendingFile: () => boolean }>()
+interface AttachmentUploader { upload: (entityId: string) => Promise<string | undefined>; hasPendingFile: () => boolean }
+const boletoField = ref<AttachmentUploader>()
+const proofField = ref<AttachmentUploader>()
+const hasPendingAttachment = () => Boolean(boletoField.value?.hasPendingFile() || proofField.value?.hasPendingFile())
 const editing = ref<Partial<Payable>>({})
 const proofLink = ref('')
 const attachmentReference = ref('')
@@ -290,7 +286,7 @@ async function save() {
   try {
     await savePayeePix()
     if (!data.id && installmentMode.value && installmentCount.value > 1) {
-      if (payableAttachment.value?.hasPendingFile())
+      if (hasPendingAttachment())
         throw new Error('Para anexar um arquivo diretamente, cadastre a conta sem parcelamento e depois edite cada parcela.')
       await finance.createInstallmentPayable(data, installmentCount.value, installmentAmountMode.value, installmentDueDates.value)
     }
@@ -302,12 +298,9 @@ async function save() {
 
       // Persist the ID before uploading so a retry updates instead of duplicating.
       editing.value = structuredClone(toRaw(saved))
-      if (payableAttachment.value?.hasPendingFile()) {
-        const reference = await payableAttachment.value.upload(saved.id)
-        if (reference) {
-          attachmentReference.value = reference
-          await finance.savePayable({ ...saved, proofUrl: reference })
-        }
+      for (const field of [boletoField.value, proofField.value]) {
+        if (field?.hasPendingFile())
+          await field.upload(saved.id)
       }
       if (shouldReopen) {
         const reopened = await finance.reopenPayable(saved.id, reopenReason.value.trim())
@@ -324,7 +317,7 @@ async function save() {
   }
   catch (error) {
     const detail = error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
-    const attachmentFailed = accountWasSaved && payableAttachment.value?.hasPendingFile()
+    const attachmentFailed = accountWasSaved && hasPendingAttachment()
 
     const message = accountWasSaved && shouldReopen
       ? `Os dados da conta foram salvos, mas não foi possível estornar o pagamento: ${detail}`
@@ -352,6 +345,28 @@ function openPay(p: Payable) {
   payProof.value = ''
   payDialog.value = true
 }
+
+/** Comprovante para abrir direto da lista: o mais novo ou o link guardado na conta. */
+function proofHref(p: Payable) {
+  const file = finance.attachmentsOf('payable', p.id, 'comprovante')[0]
+
+  return file ? attachmentUrl(file.id) : attachmentHref(p.proofUrl, app.currentCompanyId)
+}
+
+function boletoHref(p: Payable) {
+  const file = finance.attachmentsOf('payable', p.id, 'boleto')[0]
+
+  return file ? attachmentUrl(file.id) : ''
+}
+
+function onProofDeleted(reference: string) {
+  if (attachmentReference.value !== reference)
+    return
+  attachmentReference.value = ''
+  if (editing.value.id)
+    finance.clearAttachmentReference('payable', editing.value.id)
+}
+
 async function doPay(input: SettleConfirm) {
   if (!payTarget.value)
     return
@@ -616,8 +631,20 @@ async function runRecurrences() {
               </VTooltip>
             </IconBtn>
             <IconBtn
-              v-if="item.proofUrl"
-              :href="attachmentHref(item.proofUrl)"
+              v-if="boletoHref(item)"
+              :href="boletoHref(item)"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Ver boleto"
+            >
+              <VIcon icon="lucide-file-text" />
+              <VTooltip activator="parent">
+                Ver boleto
+              </VTooltip>
+            </IconBtn>
+            <IconBtn
+              v-if="proofHref(item)"
+              :href="proofHref(item)"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Ver comprovante"
@@ -933,17 +960,30 @@ async function runRecurrences() {
                   placeholder="https://..."
                 />
               </VCol>
-              <VCol cols="12">
-                <FileUpload
-                  ref="payableAttachment"
-                  v-model="attachmentReference"
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AttachmentField
+                  ref="boletoField"
                   entity-type="payable"
                   :entity-id="editing.id"
-                  :auto-upload="false"
-                  label="Anexar boleto, nota ou comprovante"
-                  hint="PDF, PNG ou JPEG, até 10 MB. O provedor ativo em Configurações será utilizado."
-                  persistent-hint
-                  @deleted="editing.id && finance.clearAttachmentReference('payable', editing.id)"
+                  kind="boleto"
+                  label="Anexar boleto"
+                />
+              </VCol>
+              <VCol
+                cols="12"
+                md="6"
+              >
+                <AttachmentField
+                  ref="proofField"
+                  entity-type="payable"
+                  :entity-id="editing.id"
+                  kind="comprovante"
+                  label="Anexar comprovante ou nota"
+                  :reference="attachmentReference"
+                  @deleted="onProofDeleted"
                 />
               </VCol>
               <VCol
@@ -1092,6 +1132,15 @@ async function runRecurrences() {
       @confirm="doPay"
     >
       <template #extra>
+        <AttachmentField
+          v-if="payTarget"
+          readonly
+          class="mb-4"
+          entity-type="payable"
+          :entity-id="payTarget.id"
+          kind="boleto"
+          label="Boleto"
+        />
         <FileUpload
           v-model="payProof"
           entity-type="payable"
