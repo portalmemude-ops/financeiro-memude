@@ -61,9 +61,9 @@ export interface Database {
         Relationships: []
       }
       employees: {
-        Row: { company_id: string; created_at: string; document: string | null; email: string | null; employment_type: string | null; full_name: string; id: string; phone: string | null; role_title: string | null; salary: number | null; status: string; user_id: string | null }
-        Insert: { company_id: string; created_at?: string; document?: string | null; email?: string | null; employment_type?: string | null; full_name: string; id?: string; phone?: string | null; role_title?: string | null; salary?: number | null; status?: string; user_id?: string | null }
-        Update: { company_id?: string; created_at?: string; document?: string | null; email?: string | null; employment_type?: string | null; full_name?: string; id?: string; phone?: string | null; role_title?: string | null; salary?: number | null; status?: string; user_id?: string | null }
+        Row: { company_id: string; created_at: string; document: string | null; email: string | null; employment_type: string | null; full_name: string; id: string; phone: string | null; pix_key: string | null; role_title: string | null; salary: number | null; status: string; user_id: string | null }
+        Insert: { company_id: string; created_at?: string; document?: string | null; email?: string | null; employment_type?: string | null; full_name: string; id?: string; phone?: string | null; pix_key?: string | null; role_title?: string | null; salary?: number | null; status?: string; user_id?: string | null }
+        Update: { company_id?: string; created_at?: string; document?: string | null; email?: string | null; employment_type?: string | null; full_name?: string; id?: string; phone?: string | null; pix_key?: string | null; role_title?: string | null; salary?: number | null; status?: string; user_id?: string | null }
         Relationships: []
       }
       payables: {

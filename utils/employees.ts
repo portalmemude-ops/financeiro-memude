@@ -14,3 +14,15 @@ export function isBrokerEmployee(employee: Pick<Employee, 'employmentType' | 'ro
 
   return /corretor/i.test(employee.roleTitle ?? '')
 }
+
+export type BeneficiaryKind = 'supplier' | 'employee' | 'broker'
+
+/**
+ * Tipo de beneficiário numa conta a pagar. Aqui vale só o vínculo
+ * "Comissionado" (o do corretor que vem do MeMude Connect): quem é CLT ou PJ
+ * e também vende recebe salário como colaborador. Cada cadastro aparece em
+ * uma lista só.
+ */
+export function employeeBeneficiaryKind(employee?: Pick<Employee, 'employmentType'>): 'employee' | 'broker' {
+  return employee?.employmentType === 'commission_only' ? 'broker' : 'employee'
+}

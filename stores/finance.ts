@@ -211,6 +211,22 @@ export const useFinanceStore = defineStore('finance', {
 
       return (id?: string) => this.employees.find(x => x.id === id && x.companyId === cid)?.fullName ?? '—'
     },
+    employeePix(): (id?: string) => string | undefined {
+      const cid = this.cid
+
+      return (id?: string) => this.employees.find(x => x.id === id && x.companyId === cid)?.bankInfo?.pix || undefined
+    },
+
+    /** Na baixa: corretor sempre (avisa se falta a chave); colaborador só se tiver chave. */
+    showsPix(): (id?: string) => boolean {
+      const cid = this.cid
+
+      return (id?: string) => {
+        const person = this.employees.find(x => x.id === id && x.companyId === cid)
+
+        return Boolean(person && (employeeBeneficiaryKind(person) === 'broker' || person.bankInfo?.pix))
+      }
+    },
     developmentName(): (id?: string) => string {
       const cid = this.cid
 
@@ -371,6 +387,18 @@ export const useFinanceStore = defineStore('finance', {
         this.employees[index] = saved
       else
         this.employees.unshift(saved)
+
+      return saved
+    },
+
+    /** Grava só a chave Pix no cadastro da pessoa (vale para todas as contas dela). */
+    async saveEmployeePix(id: string, pix: string) {
+      if (!this.canWrite())
+        return
+      const saved = await useDb().saveEmployeePix(id, pix)
+      const index = this.employees.findIndex(item => item.id === saved.id)
+      if (index >= 0)
+        this.employees[index] = saved
 
       return saved
     },

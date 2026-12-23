@@ -73,7 +73,7 @@ function mapEmployees(rows: Record<string, unknown>[]) {
     ...row,
     cpf: String(row.document ?? ''),
     baseSalary: row.salary,
-    bankInfo: row.bankInfo ?? {},
+    bankInfo: { pix: row.pixKey ?? undefined },
   }))
 }
 

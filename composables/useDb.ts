@@ -50,7 +50,7 @@ function employeeFromRow(row: Record<string, unknown>): Employee {
     ...data,
     cpf: String(data.document ?? ''),
     baseSalary: data.salary,
-    bankInfo: data.bankInfo ?? {},
+    bankInfo: { pix: data.pixKey ?? undefined },
   } as unknown as Employee
 }
 
@@ -172,7 +172,14 @@ export function useDb() {
         document: input.cpf,
         user_id: input.userId,
         role_title: input.roleTitle,
+
+        // Sem bankInfo (ex.: importador) a chave não é tocada; vazia, é apagada.
+        pix_key: input.bankInfo ? input.bankInfo.pix?.trim() || null : undefined,
       }, employeeFromRow) as Promise<Employee>
+    },
+
+    saveEmployeePix(id: string, pix: string) {
+      return saveRow('employees', id, { pix_key: pix.trim() || null }, employeeFromRow) as Promise<Employee>
     },
 
     createEmployee(input: Record<string, unknown>) {

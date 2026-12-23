@@ -33,6 +33,11 @@ const props = withDefaults(defineProps<{
 
   /** Vencimento atual da conta, sugerido quando ainda não passou. */
   currentDueDate?: string
+
+  /** Mostra a chave Pix de quem recebe (pagamento a corretor ou colaborador). */
+  showPix?: boolean
+  pixKey?: string
+  pixHolder?: string
 }>(), {
   kind: 'payment',
   title: undefined,
@@ -43,6 +48,9 @@ const props = withDefaults(defineProps<{
   loading: false,
   askNextDue: false,
   currentDueDate: undefined,
+  showPix: false,
+  pixKey: undefined,
+  pixHolder: undefined,
 })
 
 const emit = defineEmits<{
@@ -128,6 +136,15 @@ async function confirm() {
           @submit.prevent="confirm"
         >
           <VRow>
+            <VCol
+              v-if="showPix"
+              cols="12"
+            >
+              <PixKeyCard
+                :pix-key="pixKey"
+                :holder="pixHolder"
+              />
+            </VCol>
             <VCol
               cols="12"
               sm="6"
