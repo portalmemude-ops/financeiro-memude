@@ -39,7 +39,7 @@ function supplierFromRow(row: Record<string, unknown>): Supplier {
     ...data,
     documentNumber,
     documentType: documentNumber.replace(/\D/g, '').length === 11 ? 'cpf' : 'cnpj',
-    bankInfo: data.bankInfo ?? {},
+    bankInfo: { pix: data.pixKey ?? undefined },
   } as unknown as Supplier
 }
 
@@ -50,7 +50,7 @@ function employeeFromRow(row: Record<string, unknown>): Employee {
     ...data,
     cpf: String(data.document ?? ''),
     baseSalary: data.salary,
-    bankInfo: data.bankInfo ?? {},
+    bankInfo: { pix: data.pixKey ?? undefined },
   } as unknown as Employee
 }
 
@@ -146,7 +146,14 @@ export function useDb() {
         phone: input.phone,
         notes: input.notes,
         is_active: input.isActive,
+
+        // Sem bankInfo a chave não é tocada; vazia, é apagada.
+        pix_key: input.bankInfo ? input.bankInfo.pix?.trim() || null : undefined,
       }, supplierFromRow) as Promise<Supplier>
+    },
+
+    saveSupplierPix(id: string, pix: string) {
+      return saveRow('suppliers', id, { pix_key: pix.trim() || null }, supplierFromRow) as Promise<Supplier>
     },
 
     createSupplier(input: Record<string, unknown>) {
@@ -172,7 +179,14 @@ export function useDb() {
         document: input.cpf,
         user_id: input.userId,
         role_title: input.roleTitle,
+
+        // Sem bankInfo (ex.: importador) a chave não é tocada; vazia, é apagada.
+        pix_key: input.bankInfo ? input.bankInfo.pix?.trim() || null : undefined,
       }, employeeFromRow) as Promise<Employee>
+    },
+
+    saveEmployeePix(id: string, pix: string) {
+      return saveRow('employees', id, { pix_key: pix.trim() || null }, employeeFromRow) as Promise<Employee>
     },
 
     createEmployee(input: Record<string, unknown>) {

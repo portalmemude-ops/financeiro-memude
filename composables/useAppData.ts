@@ -63,7 +63,7 @@ function mapSuppliers(rows: Record<string, unknown>[]) {
       ...row,
       documentNumber,
       documentType: documentNumber.replace(/\D/g, '').length === 11 ? 'cpf' : 'cnpj',
-      bankInfo: row.bankInfo ?? {},
+      bankInfo: { pix: row.pixKey ?? undefined },
     }
   })
 }
@@ -73,7 +73,7 @@ function mapEmployees(rows: Record<string, unknown>[]) {
     ...row,
     cpf: String(row.document ?? ''),
     baseSalary: row.salary,
-    bankInfo: row.bankInfo ?? {},
+    bankInfo: { pix: row.pixKey ?? undefined },
   }))
 }
 

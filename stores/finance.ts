@@ -62,6 +62,9 @@ function deriveStatuses<T extends Payable | Receivable>(items: T[]): T[] {
 // Getters são SEMPRE escopados pela empresa atual (simula RLS multi-tenant).
 // ============================================================================
 
+/** Quem recebe uma conta a pagar. */
+type Payee = Pick<Payable, 'supplierId' | 'employeeId'>
+
 export const useFinanceStore = defineStore('finance', {
   state: () => ({
     // Populado a partir do Supabase (ver hydrate). Vazio até a hidratação.
@@ -210,6 +213,22 @@ export const useFinanceStore = defineStore('finance', {
       const cid = this.cid
 
       return (id?: string) => this.employees.find(x => x.id === id && x.companyId === cid)?.fullName ?? '—'
+    },
+
+    /** Chave Pix de quem recebe a conta (fornecedor, colaborador ou corretor). */
+    payeePix(): (payee?: Payee) => string | undefined {
+      const cid = this.cid
+
+      return (payee?: Payee) => {
+        const record = payee?.supplierId
+          ? this.suppliers.find(x => x.id === payee.supplierId && x.companyId === cid)
+          : this.employees.find(x => x.id === payee?.employeeId && x.companyId === cid)
+
+        return record?.bankInfo?.pix || undefined
+      }
+    },
+    payeeName(): (payee?: Payee) => string {
+      return (payee?: Payee) => payee?.supplierId ? this.supplierName(payee.supplierId) : this.employeeName(payee?.employeeId)
     },
     developmentName(): (id?: string) => string {
       const cid = this.cid
@@ -373,6 +392,22 @@ export const useFinanceStore = defineStore('finance', {
         this.employees.unshift(saved)
 
       return saved
+    },
+
+    /** Grava só a chave Pix no cadastro de quem recebe (vale para todas as contas dele). */
+    async savePayeePix(payee: Payee, pix: string) {
+      if (!this.canWrite())
+        return
+      if (payee.supplierId) {
+        const saved = await useDb().saveSupplierPix(payee.supplierId, pix)
+
+        this.suppliers = this.suppliers.map(item => item.id === saved.id ? saved : item)
+      }
+      else if (payee.employeeId) {
+        const saved = await useDb().saveEmployeePix(payee.employeeId, pix)
+
+        this.employees = this.employees.map(item => item.id === saved.id ? saved : item)
+      }
     },
 
     async saveCostCenter(c: Partial<CostCenter>) {

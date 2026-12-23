@@ -81,7 +81,7 @@ function openDetail(c: Commission) {
 const { accountNames } = useAccountBalances()
 const settleOpen = ref(false)
 const settleLoading = ref(false)
-const settleTarget = ref<{ kind: 'receipt' | 'payment'; id: string; description: string; remaining: number; account?: string; method?: string; dueDate?: string } | null>(null)
+const settleTarget = ref<{ kind: 'receipt' | 'payment'; id: string; description: string; remaining: number; account?: string; method?: string; dueDate?: string; employeeId?: string } | null>(null)
 
 function receiveInstallment(receivableId?: string) {
   const r = finance.receivables.find(x => x.id === receivableId)
@@ -95,7 +95,7 @@ function paySplit(payableId?: string) {
   const p = finance.payables.find(x => x.id === payableId)
   if (!p)
     return
-  settleTarget.value = { kind: 'payment', id: p.id, description: p.description, remaining: payableOutstanding(p), account: p.account, method: p.paymentMethod, dueDate: p.dueDate }
+  settleTarget.value = { kind: 'payment', id: p.id, description: p.description, remaining: payableOutstanding(p), account: p.account, method: p.paymentMethod, dueDate: p.dueDate, employeeId: p.employeeId }
   settleOpen.value = true
 }
 
@@ -413,6 +413,9 @@ async function confirmSettle(input: SettleConfirm) {
       :loading="settleLoading"
       :ask-next-due="settleTarget?.kind === 'payment'"
       :current-due-date="settleTarget?.dueDate"
+      :show-pix="Boolean(settleTarget?.employeeId)"
+      :pix-key="finance.payeePix(settleTarget ?? undefined)"
+      :pix-holder="finance.employeeName(settleTarget?.employeeId)"
       @confirm="confirmSettle"
     />
   </div>

@@ -311,6 +311,28 @@ async function main() {
     assert.equal(seen.employees, 1)
   })
 
+  await check('chave Pix fica no cadastro do corretor, sobrevive à sincronização e só o financeiro altera', async () => {
+    const core = '00000000-0000-4000-8000-0000000000c1'
+    const sync = 'insert into public.employees(company_id, core_corretor_id, full_name, employment_type, status, source) values ($1, $2, $3, \'commission_only\', \'active\', \'memude_core\') on conflict (company_id, core_corretor_id) do update set full_name = excluded.full_name returning id, full_name, pix_key'
+    const broker = await one(db, sync, [COMPANY, core, 'Corretor do Core'])
+
+    await as('finance', tx => one(tx, 'update public.employees set pix_key = \'corretor@pix.com\' where id = $1 returning id', [broker.id]))
+
+    const synced = await one(db, sync, [COMPANY, core, 'Corretor Renomeado'])
+
+    assert.equal(synced.full_name, 'Corretor Renomeado')
+    assert.equal(synced.pix_key, 'corretor@pix.com')
+
+    const changed = await as('broker', tx => tx.query('update public.employees set pix_key = \'golpe@pix.com\' where id = $1 returning id', [own.id]))
+
+    assert.equal(changed.rows.length, 0, 'corretor não troca a própria chave')
+
+    const supplier = await as('finance', tx => one(tx, 'insert into public.suppliers(company_id, legal_name, pix_key) values ($1, \'Fornecedor Pix\', \'fornecedor@pix.com\') returning id, pix_key', [COMPANY]))
+
+    assert.equal(supplier.pix_key, 'fornecedor@pix.com')
+    assert.equal((await as('broker', tx => tx.query('update public.suppliers set pix_key = \'golpe@pix.com\' where id = $1 returning id', [supplier.id]))).rows.length, 0)
+  })
+
   await check('financeiro continua vendo tudo', async () => {
     const seen = await as('finance', tx => one(tx, 'select (select count(*) from public.sales)::int as sales, (select count(*) from public.receivables)::int as receivables'))
 
