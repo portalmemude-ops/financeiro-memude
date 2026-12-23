@@ -333,6 +333,22 @@ async function main() {
     assert.equal((await as('broker', tx => tx.query('update public.suppliers set pix_key = \'golpe@pix.com\' where id = $1 returning id', [supplier.id]))).rows.length, 0)
   })
 
+  await check('anexo aceita vários arquivos por conta, separados por tipo, e corretor não os vê', async () => {
+    const conta = await one(db, 'insert into public.payables(company_id, description, amount, due_date) values ($1, \'Conta com boleto\', 50, \'2026-12-20\') returning id', [COMPANY])
+
+    const add = (kind: string, path: string) => one(db, 'insert into public.attachments(company_id, entity_type, entity_id, kind, provider, bucket_id, object_path, original_name, mime_type, size_bytes, uploaded_by) values ($1, \'payable\', $2, $3, \'internal\', \'b\', $4, $4, \'application/pdf\', 10, $5) returning kind', [COMPANY, conta.id, kind, path, USERS.finance])
+
+    await add('boleto', 'boleto.pdf')
+    await add('comprovante', 'pago-1.pdf')
+    await add('comprovante', 'pago-2.pdf')
+    await rejects(add('qualquer', 'x.pdf'), /attachments_kind_check/, 'tipo desconhecido é recusado')
+
+    const count = (tx: any) => one(tx, 'select count(*)::int as n from public.attachments where entity_id = $1', [conta.id])
+
+    assert.equal((await as('finance', count)).n, 3)
+    assert.equal((await as('broker', count)).n, 0)
+  })
+
   await check('financeiro continua vendo tudo', async () => {
     const seen = await as('finance', tx => one(tx, 'select (select count(*) from public.sales)::int as sales, (select count(*) from public.receivables)::int as receivables'))
 

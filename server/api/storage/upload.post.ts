@@ -5,6 +5,7 @@ import { bodySizeProblem, detectFileType, isUuid } from '../../utils/hardening'
 import {
   ALLOWED_ATTACHMENT_TYPES,
   ATTACHMENT_BUCKET,
+  ATTACHMENT_KINDS,
   ENTITY_TABLES,
   MAX_ATTACHMENT_BYTES,
   attachmentReference,
@@ -39,8 +40,11 @@ export default defineEventHandler(async event => {
   const companyId = value('companyId')
   const entityType = value('entityType') as keyof typeof ENTITY_TABLES
   const entityId = value('entityId')
+  const kind = value('kind') || 'comprovante'
   if (!isUuid(companyId) || !isUuid(entityId) || !entityType || !Object.hasOwn(ENTITY_TABLES, entityType) || !file?.filename)
     throw createError({ statusCode: 400, message: 'Dados do anexo incompletos.' })
+  if (!ATTACHMENT_KINDS.has(kind))
+    throw createError({ statusCode: 400, message: 'Tipo de anexo inválido.' })
   if (file.data.length > MAX_ATTACHMENT_BYTES)
     throw createError({ statusCode: 413, message: TOO_LARGE_MESSAGE })
 
@@ -62,6 +66,7 @@ export default defineEventHandler(async event => {
     company_id: companyId,
     entity_type: entityType,
     entity_id: entityId,
+    kind,
     original_name: originalName,
     mime_type: detected.mime,
     size_bytes: file.data.length,
@@ -110,7 +115,7 @@ export default defineEventHandler(async event => {
     uploadedInternalPath = objectPath
     metadata = { ...common, provider: 'internal', bucket_id: ATTACHMENT_BUCKET, object_path: objectPath }
   }
-  const { data: attachment, error } = await service.from('attachments').insert(metadata).select('id, original_name, provider').single()
+  const { data: attachment, error } = await service.from('attachments').insert(metadata).select('id, original_name, provider, created_at').single()
   if (error) {
     logServerError('anexo', error)
     if (uploadedInternalPath)
@@ -126,5 +131,16 @@ export default defineEventHandler(async event => {
     throw createError({ statusCode: 500, message: 'O arquivo foi enviado, mas seu registro não pôde ser criado.' })
   }
 
-  return { ...attachment, reference: attachmentReference(attachment.id) }
+  return {
+    reference: attachmentReference(attachment.id),
+    attachment: {
+      id: attachment.id as string,
+      companyId,
+      entityType,
+      entityId,
+      kind: kind as 'boleto' | 'comprovante' | 'nfse',
+      originalName: attachment.original_name as string,
+      createdAt: attachment.created_at as string,
+    },
+  }
 })

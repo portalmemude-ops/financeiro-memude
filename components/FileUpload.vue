@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useAppStore } from '@/stores/app'
+import { useFinanceStore } from '@/stores/finance'
+import type { Attachment, AttachmentKind } from '@/types/finance'
 
 const props = withDefaults(defineProps<{
   modelValue?: string
@@ -7,6 +9,7 @@ const props = withDefaults(defineProps<{
   accept?: string
   entityType: 'payable' | 'receivable' | 'invoice' | 'supplier' | 'employee'
   entityId?: string
+  kind?: AttachmentKind
   autoUpload?: boolean
   hint?: string
   persistentHint?: boolean
@@ -14,6 +17,7 @@ const props = withDefaults(defineProps<{
   label: 'Anexo (comprovante)',
   accept: 'image/png,image/jpeg,application/pdf',
   entityId: '',
+  kind: 'comprovante',
   autoUpload: true,
   hint: '',
   persistentHint: false,
@@ -22,22 +26,17 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [string | undefined]
   'deleted': []
+  'uploaded': [reference: string]
 }>()
 
 const app = useAppStore()
+const finance = useFinanceStore()
 const file = ref<File | File[] | null>(null)
 const loading = ref(false)
 const error = ref('')
 const allowedTypes = new Set(['image/png', 'image/jpeg', 'application/pdf'])
 
-const currentHref = computed(() => {
-  if (!props.modelValue)
-    return ''
-  if (props.modelValue.startsWith('http') || props.modelValue.startsWith('/'))
-    return props.modelValue
-
-  return `/api/storage/legacy/download?companyId=${encodeURIComponent(app.currentCompanyId)}&path=${encodeURIComponent(props.modelValue)}`
-})
+const currentHref = computed(() => attachmentHref(props.modelValue, app.currentCompanyId))
 
 /**
  * Só dá para excluir anexo enviado por dentro do sistema, que tem registro
@@ -63,6 +62,7 @@ async function removeAttachment() {
   error.value = ''
   try {
     await $fetch(`/api/storage/attachments/${attachmentId.value}`, { method: 'DELETE' })
+    finance.removeAttachment(attachmentId.value)
     emit('update:modelValue', '')
     emit('deleted')
     confirmDelete.value = false
@@ -111,7 +111,19 @@ function uploadErrorMessage(caught: unknown): string {
     || 'Não foi possível enviar o anexo.'
 }
 
-async function upload(entityId = props.entityId) {
+// Salvar enquanto o envio automático ainda roda espera o mesmo envio, em vez
+// de mandar o arquivo duas vezes.
+let inFlight: Promise<string | undefined> | null = null
+
+function upload(entityId = props.entityId) {
+  inFlight ??= send(entityId).finally(() => {
+    inFlight = null
+  })
+
+  return inFlight
+}
+
+async function send(entityId: string) {
   const single = selectedFile()
   if (!single)
     return props.modelValue
@@ -127,11 +139,14 @@ async function upload(entityId = props.entityId) {
     body.append('companyId', app.currentCompanyId)
     body.append('entityType', props.entityType)
     body.append('entityId', entityId)
+    body.append('kind', props.kind)
     body.append('file', single)
 
-    const result = await $fetch<{ reference: string }>('/api/storage/upload', { method: 'POST', body })
+    const result = await $fetch<{ reference: string; attachment: Attachment }>('/api/storage/upload', { method: 'POST', body })
 
+    finance.registerAttachment(result.attachment)
     emit('update:modelValue', result.reference)
+    emit('uploaded', result.reference)
     file.value = null
 
     return result.reference

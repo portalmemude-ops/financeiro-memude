@@ -3,6 +3,8 @@ import { useAppStore } from './app'
 import { useAuditStore } from './audit'
 import type {
   AppNotification,
+  Attachment,
+  AttachmentKind,
   ChartAccount,
   Client,
   Commission,
@@ -77,6 +79,7 @@ export const useFinanceStore = defineStore('finance', {
     receivables: [] as Receivable[],
     transactions: [] as Transaction[],
     settlements: [] as Settlement[],
+    attachments: [] as Attachment[],
     developments: [] as Development[],
     sales: [] as Sale[],
     funnelCards: [] as FunnelCard[],
@@ -127,6 +130,15 @@ export const useFinanceStore = defineStore('finance', {
     },
     companySettlements(state): Settlement[] {
       return state.settlements.filter(x => x.companyId === this.cid)
+    },
+
+    /** Arquivos de uma conta, do mais novo para o mais antigo. */
+    attachmentsOf(): (entityType: Attachment['entityType'], entityId: string, kind: AttachmentKind) => Attachment[] {
+      const cid = this.cid
+
+      return (entityType, entityId, kind) => this.attachments
+        .filter(a => a.companyId === cid && a.entityType === entityType && a.entityId === entityId && a.kind === kind)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     },
     receiptsOf(): (receivableId: string) => Settlement[] {
       const cid = this.cid
@@ -292,6 +304,7 @@ export const useFinanceStore = defineStore('finance', {
       this.receivables = (data.receivables ?? []) as Receivable[]
       this.transactions = (data.transactions ?? []) as Transaction[]
       this.settlements = (data.settlements ?? []) as Settlement[]
+      this.attachments = (data.attachments ?? []) as Attachment[]
       this.funnelCards = (data.funnelCards ?? []) as FunnelCard[]
       this.funnelHistory = (data.funnelHistory ?? []) as FunnelHistory[]
       this.invoices = (data.invoices ?? []) as Invoice[]
@@ -857,6 +870,15 @@ export const useFinanceStore = defineStore('finance', {
       this.logAudit('delete', 'receivable', `Exclusão permanente: ${target.description}`, id)
 
       return id
+    },
+
+    /** Guarda no estado local o anexo que o servidor acabou de registrar. */
+    registerAttachment(attachment: Attachment) {
+      this.attachments = [attachment, ...this.attachments.filter(a => a.id !== attachment.id)]
+    },
+
+    removeAttachment(id: string) {
+      this.attachments = this.attachments.filter(a => a.id !== id)
     },
 
     /**

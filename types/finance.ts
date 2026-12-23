@@ -282,6 +282,19 @@ export interface Settlement {
   createdAt: string
 }
 
+export type AttachmentKind = 'boleto' | 'comprovante' | 'nfse'
+
+/** Arquivo guardado e ligado a uma conta. Uma conta pode ter vários. */
+export interface Attachment {
+  id: string
+  companyId: string
+  entityType: 'payable' | 'receivable' | 'invoice' | 'supplier' | 'employee'
+  entityId: string
+  kind: AttachmentKind
+  originalName: string
+  createdAt: string
+}
+
 export interface ReceiptInput {
   amount: number
   receivedAt: string
