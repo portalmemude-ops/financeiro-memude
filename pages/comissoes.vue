@@ -413,8 +413,8 @@ async function confirmSettle(input: SettleConfirm) {
       :loading="settleLoading"
       :ask-next-due="settleTarget?.kind === 'payment'"
       :current-due-date="settleTarget?.dueDate"
-      :show-pix="finance.showsPix(settleTarget?.employeeId)"
-      :pix-key="finance.employeePix(settleTarget?.employeeId)"
+      :show-pix="Boolean(settleTarget?.employeeId)"
+      :pix-key="finance.payeePix(settleTarget ?? undefined)"
       :pix-holder="finance.employeeName(settleTarget?.employeeId)"
       @confirm="confirmSettle"
     />

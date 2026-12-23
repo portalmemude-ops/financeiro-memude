@@ -39,7 +39,7 @@ function supplierFromRow(row: Record<string, unknown>): Supplier {
     ...data,
     documentNumber,
     documentType: documentNumber.replace(/\D/g, '').length === 11 ? 'cpf' : 'cnpj',
-    bankInfo: data.bankInfo ?? {},
+    bankInfo: { pix: data.pixKey ?? undefined },
   } as unknown as Supplier
 }
 
@@ -146,7 +146,14 @@ export function useDb() {
         phone: input.phone,
         notes: input.notes,
         is_active: input.isActive,
+
+        // Sem bankInfo a chave não é tocada; vazia, é apagada.
+        pix_key: input.bankInfo ? input.bankInfo.pix?.trim() || null : undefined,
       }, supplierFromRow) as Promise<Supplier>
+    },
+
+    saveSupplierPix(id: string, pix: string) {
+      return saveRow('suppliers', id, { pix_key: pix.trim() || null }, supplierFromRow) as Promise<Supplier>
     },
 
     createSupplier(input: Record<string, unknown>) {

@@ -62,6 +62,9 @@ function deriveStatuses<T extends Payable | Receivable>(items: T[]): T[] {
 // Getters são SEMPRE escopados pela empresa atual (simula RLS multi-tenant).
 // ============================================================================
 
+/** Quem recebe uma conta a pagar. */
+type Payee = Pick<Payable, 'supplierId' | 'employeeId'>
+
 export const useFinanceStore = defineStore('finance', {
   state: () => ({
     // Populado a partir do Supabase (ver hydrate). Vazio até a hidratação.
@@ -211,21 +214,21 @@ export const useFinanceStore = defineStore('finance', {
 
       return (id?: string) => this.employees.find(x => x.id === id && x.companyId === cid)?.fullName ?? '—'
     },
-    employeePix(): (id?: string) => string | undefined {
+
+    /** Chave Pix de quem recebe a conta (fornecedor, colaborador ou corretor). */
+    payeePix(): (payee?: Payee) => string | undefined {
       const cid = this.cid
 
-      return (id?: string) => this.employees.find(x => x.id === id && x.companyId === cid)?.bankInfo?.pix || undefined
-    },
+      return (payee?: Payee) => {
+        const record = payee?.supplierId
+          ? this.suppliers.find(x => x.id === payee.supplierId && x.companyId === cid)
+          : this.employees.find(x => x.id === payee?.employeeId && x.companyId === cid)
 
-    /** Na baixa: corretor sempre (avisa se falta a chave); colaborador só se tiver chave. */
-    showsPix(): (id?: string) => boolean {
-      const cid = this.cid
-
-      return (id?: string) => {
-        const person = this.employees.find(x => x.id === id && x.companyId === cid)
-
-        return Boolean(person && (employeeBeneficiaryKind(person) === 'broker' || person.bankInfo?.pix))
+        return record?.bankInfo?.pix || undefined
       }
+    },
+    payeeName(): (payee?: Payee) => string {
+      return (payee?: Payee) => payee?.supplierId ? this.supplierName(payee.supplierId) : this.employeeName(payee?.employeeId)
     },
     developmentName(): (id?: string) => string {
       const cid = this.cid
@@ -391,16 +394,20 @@ export const useFinanceStore = defineStore('finance', {
       return saved
     },
 
-    /** Grava só a chave Pix no cadastro da pessoa (vale para todas as contas dela). */
-    async saveEmployeePix(id: string, pix: string) {
+    /** Grava só a chave Pix no cadastro de quem recebe (vale para todas as contas dele). */
+    async savePayeePix(payee: Payee, pix: string) {
       if (!this.canWrite())
         return
-      const saved = await useDb().saveEmployeePix(id, pix)
-      const index = this.employees.findIndex(item => item.id === saved.id)
-      if (index >= 0)
-        this.employees[index] = saved
+      if (payee.supplierId) {
+        const saved = await useDb().saveSupplierPix(payee.supplierId, pix)
 
-      return saved
+        this.suppliers = this.suppliers.map(item => item.id === saved.id ? saved : item)
+      }
+      else if (payee.employeeId) {
+        const saved = await useDb().saveEmployeePix(payee.employeeId, pix)
+
+        this.employees = this.employees.map(item => item.id === saved.id ? saved : item)
+      }
     },
 
     async saveCostCenter(c: Partial<CostCenter>) {

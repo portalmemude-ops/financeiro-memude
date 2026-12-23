@@ -33,7 +33,7 @@ async function copy() {
       </div>
       <div
         v-else
-        class="text-warning"
+        class="text-medium-emphasis"
       >
         Não cadastrada. Informe em “Editar conta”.
       </div>

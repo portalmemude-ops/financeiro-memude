@@ -134,11 +134,18 @@ const brokerOptions = computed(() => finance.companyEmployees
   .filter(e => employeeBeneficiaryKind(e) === 'broker' && (e.status === 'active' || e.id === editing.value.employeeId))
   .map(e => ({ title: e.fullName, value: e.id })))
 
-// Chave Pix do corretor: vem do cadastro dele e, se alterada aqui, volta para lá.
-const brokerPix = ref('')
+// Chave Pix de quem recebe: vem do cadastro e, se alterada aqui, volta para lá.
+const payeePix = ref('')
 
-watch(() => editing.value.employeeId, id => {
-  brokerPix.value = finance.employeePix(id) ?? ''
+const payee = computed(() => beneficiaryKind.value === 'supplier'
+  ? { supplierId: editing.value.supplierId }
+  : { employeeId: editing.value.employeeId })
+
+const hasPayee = computed(() => Boolean(payee.value.supplierId || payee.value.employeeId))
+const payeeKindLabel = computed(() => ({ supplier: 'fornecedor', employee: 'colaborador', broker: 'corretor' })[beneficiaryKind.value])
+
+watch(() => [payee.value.supplierId, payee.value.employeeId], () => {
+  payeePix.value = finance.payeePix(payee.value) ?? ''
 })
 
 // Trocar o tipo limpa a pessoa escolhida se ela não pertence à lista nova.
@@ -150,16 +157,15 @@ function onBeneficiaryKindChange(kind: BeneficiaryKind) {
     editing.value.employeeId = undefined
 }
 
-async function saveBrokerPix() {
-  const id = editing.value.employeeId
-  if (beneficiaryKind.value !== 'broker' || !id || brokerPix.value.trim() === (finance.employeePix(id) ?? ''))
+async function savePayeePix() {
+  if (!hasPayee.value || payeePix.value.trim() === (finance.payeePix(payee.value) ?? ''))
     return
-  await finance.saveEmployeePix(id, brokerPix.value)
+  await finance.savePayeePix(payee.value, payeePix.value)
 }
 
-async function copyBrokerPix() {
+async function copyPayeePix() {
   try {
-    await navigator.clipboard.writeText(brokerPix.value.trim())
+    await navigator.clipboard.writeText(payeePix.value.trim())
     showMessage('Chave Pix copiada.')
   }
   catch {
@@ -221,7 +227,7 @@ function openNew() {
   paymentSituation.value = 'unpaid'
   reopenReason.value = ''
   beneficiaryKind.value = 'supplier'
-  brokerPix.value = ''
+  payeePix.value = ''
   installmentMode.value = false
   installmentCount.value = 3
   installmentAmountMode.value = 'total'
@@ -254,7 +260,7 @@ function openEdit(p: Payable) {
   beneficiaryKind.value = p.employeeId
     ? employeeBeneficiaryKind(finance.companyEmployees.find(e => e.id === p.employeeId))
     : 'supplier'
-  brokerPix.value = finance.employeePix(p.employeeId) ?? ''
+  payeePix.value = finance.payeePix(p) ?? ''
   installmentMode.value = false
   dialog.value = true
 }
@@ -282,7 +288,7 @@ async function save() {
   saving.value = true
   let accountWasSaved = false
   try {
-    await saveBrokerPix()
+    await savePayeePix()
     if (!data.id && installmentMode.value && installmentCount.value > 1) {
       if (payableAttachment.value?.hasPendingFile())
         throw new Error('Para anexar um arquivo diretamente, cadastre a conta sem parcelamento e depois edite cada parcela.')
@@ -797,24 +803,23 @@ async function runRecurrences() {
                 />
               </VCol>
               <VCol
-                v-if="beneficiaryKind === 'broker'"
                 cols="12"
                 md="6"
               >
                 <VTextField
-                  v-model="brokerPix"
-                  label="Chave Pix do corretor"
+                  v-model="payeePix"
+                  :label="`Chave Pix do ${payeeKindLabel}`"
                   placeholder="CPF, e-mail, telefone ou chave aleatória"
-                  :disabled="!editing.employeeId"
-                  :hint="editing.employeeId ? 'Fica salva no cadastro e vale para todas as vendas deste corretor.' : 'Escolha o corretor primeiro.'"
+                  :disabled="!hasPayee"
+                  :hint="hasPayee ? `Fica salva no cadastro e vale para todas as contas deste ${payeeKindLabel}.` : `Escolha o ${payeeKindLabel} primeiro.`"
                   persistent-hint
                 >
                   <template #append-inner>
                     <IconBtn
-                      v-if="brokerPix"
+                      v-if="payeePix"
                       size="small"
                       aria-label="Copiar chave Pix"
-                      @click="copyBrokerPix"
+                      @click="copyPayeePix"
                     >
                       <VIcon icon="lucide-copy" />
                     </IconBtn>
@@ -1081,9 +1086,9 @@ async function runRecurrences() {
       :loading="actionLoading"
       ask-next-due
       :current-due-date="payTarget?.dueDate"
-      :show-pix="finance.showsPix(payTarget?.employeeId)"
-      :pix-key="finance.employeePix(payTarget?.employeeId)"
-      :pix-holder="finance.employeeName(payTarget?.employeeId)"
+      :show-pix="Boolean(payTarget?.supplierId || payTarget?.employeeId)"
+      :pix-key="finance.payeePix(payTarget ?? undefined)"
+      :pix-holder="finance.payeeName(payTarget ?? undefined)"
       @confirm="doPay"
     >
       <template #extra>

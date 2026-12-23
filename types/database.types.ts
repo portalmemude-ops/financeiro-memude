@@ -85,9 +85,9 @@ export interface Database {
         Relationships: []
       }
       suppliers: {
-        Row: { company_id: string; created_at: string; document: string | null; email: string | null; id: string; is_active: boolean; legal_name: string; notes: string | null; phone: string | null; trade_name: string | null }
-        Insert: { company_id: string; created_at?: string; document?: string | null; email?: string | null; id?: string; is_active?: boolean; legal_name: string; notes?: string | null; phone?: string | null; trade_name?: string | null }
-        Update: { company_id?: string; created_at?: string; document?: string | null; email?: string | null; id?: string; is_active?: boolean; legal_name?: string; notes?: string | null; phone?: string | null; trade_name?: string | null }
+        Row: { company_id: string; created_at: string; document: string | null; email: string | null; id: string; is_active: boolean; legal_name: string; notes: string | null; phone: string | null; pix_key: string | null; trade_name: string | null }
+        Insert: { company_id: string; created_at?: string; document?: string | null; email?: string | null; id?: string; is_active?: boolean; legal_name: string; notes?: string | null; phone?: string | null; pix_key?: string | null; trade_name?: string | null }
+        Update: { company_id?: string; created_at?: string; document?: string | null; email?: string | null; id?: string; is_active?: boolean; legal_name?: string; notes?: string | null; phone?: string | null; pix_key?: string | null; trade_name?: string | null }
         Relationships: []
       }
       transactions: {

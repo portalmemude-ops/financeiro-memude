@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
   /** Vencimento atual da conta, sugerido quando ainda não passou. */
   currentDueDate?: string
 
-  /** Mostra a chave Pix de quem recebe (pagamento a corretor ou colaborador). */
+  /** Mostra a chave Pix de quem recebe (fornecedor, colaborador ou corretor). */
   showPix?: boolean
   pixKey?: string
   pixHolder?: string

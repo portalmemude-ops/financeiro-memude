@@ -326,6 +326,11 @@ async function main() {
     const changed = await as('broker', tx => tx.query('update public.employees set pix_key = \'golpe@pix.com\' where id = $1 returning id', [own.id]))
 
     assert.equal(changed.rows.length, 0, 'corretor não troca a própria chave')
+
+    const supplier = await as('finance', tx => one(tx, 'insert into public.suppliers(company_id, legal_name, pix_key) values ($1, \'Fornecedor Pix\', \'fornecedor@pix.com\') returning id, pix_key', [COMPANY]))
+
+    assert.equal(supplier.pix_key, 'fornecedor@pix.com')
+    assert.equal((await as('broker', tx => tx.query('update public.suppliers set pix_key = \'golpe@pix.com\' where id = $1 returning id', [supplier.id]))).rows.length, 0)
   })
 
   await check('financeiro continua vendo tudo', async () => {
